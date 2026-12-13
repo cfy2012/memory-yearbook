@@ -39,7 +39,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var web: WebView
     private lateinit var refresh: SwipeRefreshLayout
-    private lateinit var overlay: FrameLayout
+    private lateinit var ovl: FrameLayout
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var lastBackAt = 0L
 
@@ -80,9 +80,9 @@ class MainActivity : AppCompatActivity() {
         refresh.setOnRefreshListener { web.reload() }
         root.addView(refresh, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
-        overlay = FrameLayout(this)
-        overlay.visibility = View.GONE
-        root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        ovl = FrameLayout(this)
+        ovl.visibility = View.GONE
+        root.addView(ovl, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         // 右上角小菜单：刷新 / 改网址 / 浏览器打开
         val menuBtn = TextView(this).apply {
@@ -102,8 +102,8 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (overlay.visibility == View.VISIBLE) {
-                    if (web.url == null) finish() else overlay.visibility = View.GONE
+                if (ovl.visibility == View.VISIBLE) {
+                    if (web.url == null) finish() else ovl.visibility = View.GONE
                     return
                 }
                 if (web.canGoBack()) {
@@ -219,8 +219,8 @@ class MainActivity : AppCompatActivity() {
     /* ---------------- 首次配置 ---------------- */
 
     private fun showSetup(prefill: String) {
-        overlay.removeAllViews()
-        overlay.setBackgroundColor(Color.parseColor("#0A0A1A"))
+        ovl.removeAllViews()
+        ovl.setBackgroundColor(Color.parseColor("#0A0A1A"))
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -278,20 +278,20 @@ class MainActivity : AppCompatActivity() {
             }
             if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
             prefs.edit().putString("url", u).apply()
-            overlay.visibility = View.GONE
+            ovl.visibility = View.GONE
             web.loadUrl(u)
         }
 
         val lp = FrameLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-        overlay.addView(box, lp)
-        overlay.visibility = View.VISIBLE
+        ovl.addView(box, lp)
+        ovl.visibility = View.VISIBLE
     }
 
     /* ---------------- 错误页 ---------------- */
 
     private fun showError(msg: String) {
-        overlay.removeAllViews()
-        overlay.setBackgroundColor(Color.parseColor("#0A0A1A"))
+        ovl.removeAllViews()
+        ovl.setBackgroundColor(Color.parseColor("#0A0A1A"))
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -325,7 +325,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#6C5CFF"))
             setOnClickListener {
-                overlay.visibility = View.GONE
+                ovl.visibility = View.GONE
                 refresh.isRefreshing = true
                 web.reload()
             }
@@ -344,8 +344,8 @@ class MainActivity : AppCompatActivity() {
         elp.topMargin = dp(10)
         box.addView(edit, elp)
 
-        overlay.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
-        overlay.visibility = View.VISIBLE
+        ovl.addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        ovl.visibility = View.VISIBLE
     }
 
     /* ---------------- 菜单 ---------------- */
@@ -359,7 +359,7 @@ class MainActivity : AppCompatActivity() {
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
-                    overlay.visibility = View.GONE
+                    ovl.visibility = View.GONE
                     web.reload()
                 }
                 2 -> showSetup(prefs.getString("url", "").orEmpty())
