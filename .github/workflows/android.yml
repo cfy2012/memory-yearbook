@@ -27,12 +27,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 装 Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: 补齐 platform 35
+      - name: 准备 Android SDK
         run: |
-          yes | sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          echo "已有 platforms:"; ls "$SDK/platforms" 2>/dev/null || true
+          SDKM=$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "sdkmanager=$SDKM"
+          if [ -n "$SDKM" ]; then
+            chmod +x "$SDKM" || true
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            yes | "$SDKM" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+          echo "装完 platforms:"; ls "$SDK/platforms" 2>/dev/null || true
 
       - name: 装 Gradle 8.9
         run: |
