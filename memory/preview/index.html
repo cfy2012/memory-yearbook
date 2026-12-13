@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>我们的四年 · 班级纪念册（离线预览）</title>
+<meta name="theme-color" content="#07070e">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='86'>🎓</text></svg>">
+<link rel="stylesheet" href="../assets/css/app.css?v=2.1">
+<style>
+  .demo-badge{position:fixed;left:16px;bottom:16px;z-index:400;display:flex;align-items:center;gap:8px;
+    padding:7px 12px;border-radius:999px;background:rgba(12,12,24,.86);border:1px solid var(--line);
+    font-size:11px;color:var(--dim);backdrop-filter:blur(12px)}
+  .demo-badge b{color:var(--amber);font-weight:600}
+  .demo-badge span{cursor:pointer;color:var(--brand-2)}
+  @media(max-width:900px){.demo-badge{bottom:74px}}
+  html.still .reveal{opacity:1!important;transform:none!important}
+  html.still *{animation:none!important;transition:none!important}
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate">
+  <div class="gate-box card">
+    <div class="gate-mark"><i data-lucide="graduation-cap"></i></div>
+    <h1>我们的四年</h1>
+    <div class="sub">Class Yearbook · Demo</div>
+    <input class="input" id="gateName" placeholder="昵称（随便填，或留空）" autocomplete="username">
+    <input class="input" id="gatePwd" type="password" placeholder="演示版：随便输一个密码" autocomplete="current-password">
+    <button class="btn primary" id="gateBtn">进入纪念册</button>
+    <div class="gate-foot">这是离线预览版 · 数据存在你自己的浏览器里<br>部署后接真实数据库</div>
+  </div>
+</div>
+
+<div class="welcome hide" id="welcome">
+  <div class="welcome-in">
+    <div class="line" id="welcomeText">欢迎回班</div>
+    <div class="sub">2023 — 2027</div>
+  </div>
+</div>
+
+<div class="anniv" id="anniv"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="dot"></span><span id="brandName">班级纪念册</span></div>
+  <div class="spacer"></div>
+  <div class="top-meta">
+    <span class="live hide-sm"><i></i><span id="onlineCount">3</span> 人在线</span>
+    <button class="icon-btn" id="searchBtn" title="搜索（Ctrl+K）"><i data-lucide="search"></i></button>
+    <button class="icon-btn" id="shareBtn" title="分享这本册子"><i data-lucide="share-2"></i></button>
+    <button class="icon-btn" id="installBtn" title="装到桌面"><i data-lucide="download"></i></button>
+    <button class="icon-btn" id="themeBtn" title="切换主题"><i data-lucide="sun"></i></button>
+    <button class="icon-btn" id="printBtn" title="打印 / 导出 PDF"><i data-lucide="printer"></i></button>
+  </div>
+</header>
+
+<aside class="rail" id="rail"></aside>
+
+<main class="main">
+  <section class="view on" id="v-home"></section>
+  <section class="view" id="v-gallery"></section>
+  <section class="view" id="v-roster"></section>
+  <section class="view" id="v-quotes"></section>
+  <section class="view" id="v-memories"></section>
+  <section class="view" id="v-stats"></section>
+  <section class="view" id="v-interact"></section>
+  <section class="view" id="v-chat"></section>
+</main>
+
+<nav class="tabbar" id="tabbar"></nav>
+
+<div class="player">
+  <div class="player-panel" id="playerPanel"></div>
+  <button class="icon-btn player-fab" id="playerFab" title="背景音乐"><i data-lucide="music"></i></button>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <img id="lbImg" alt="">
+  <button class="lb-btn lb-close" id="lbClose"><i data-lucide="x"></i></button>
+  <button class="lb-btn lb-prev" id="lbPrev"><i data-lucide="chevron-left"></i></button>
+  <button class="lb-btn lb-next" id="lbNext"><i data-lucide="chevron-right"></i></button>
+  <div class="lb-panel" id="lbPanel">
+    <div class="lb-cap" id="lbCap"></div>
+    <div class="lb-acts">
+      <button class="lb-act" id="lbLike"><i data-lucide="heart"></i><span id="lbLikeN">0</span></button>
+      <button class="lb-act" id="lbCmtBtn"><i data-lucide="message-circle"></i><span id="lbCmtN">0</span></button>
+      <button class="lb-act" id="lbCard"><i data-lucide="image-down"></i>纪念卡</button>
+    </div>
+    <div class="lb-cmts" id="lbCmtList"></div>
+    <div class="lb-cmt-form">
+      <input class="input" id="lbCmtInput" placeholder="说一句，留在这一张上">
+      <button class="btn sm primary" id="lbCmtSend">发</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box card" style="position:relative"><div id="modalBody"></div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+<audio id="bgm" preload="none"></audio>
+
+<div class="demo-badge"><b>DEMO</b> 演示数据 <span id="demoReset">重置</span></div>
+
+<script>
+  window.MEMORY_DEMO = true;
+  window.MEMORY_BOOT = { site_title: '我们的四年', site_year: '2023 — 2027', site_quote: '四年不长，够记住每个人的脸。' };
+  try {
+    var _as = new URLSearchParams(location.search).get('as');
+    if (_as) window.MEMORY_AS = _as;
+    if (new URLSearchParams(location.search).get('quiet')) window.MEMORY_NOWELCOME = true;
+    if (new URLSearchParams(location.search).get('still')) document.documentElement.classList.add('still');
+  } catch (e0) {}
+  // file:// 下若浏览器禁用 localStorage，做一个内存兜底
+  try { localStorage.getItem('probe'); } catch (e) {
+    var _m = {};
+    try {
+      Object.defineProperty(window, 'localStorage', { value: {
+        getItem: function (k) { return k in _m ? _m[k] : null; },
+        setItem: function (k, v) { _m[k] = String(v); },
+        removeItem: function (k) { delete _m[k]; }
+      }});
+    } catch (e2) {}
+  }
+</script>
+<script src="../assets/lib/lucide.min.js"></script>
+<script src="demo-data.js"></script>
+<script src="../assets/js/core.js"></script>
+<script src="../assets/js/views.js"></script>
+<script src="../assets/js/social.js"></script>
+<script src="../assets/js/player.js"></script>
+<script src="../assets/js/pwa.js"></script>
+<script src="../assets/js/boot.js"></script>
+<script>
+  document.getElementById('demoReset').addEventListener('click', function () {
+    MY.confirm({
+      title: '重置演示数据？',
+      desc: '点赞、评论、留言会全部回到初始状态。预览里的操作都会没，正式站不受影响。',
+      okText: '重置',
+      danger: true
+    }, function (yes) {
+      if (yes) { window.MEMORY_MOCK.reset(); }
+    });
+  });
+  // 预览专用：?open=search / lb / guess / onboard / share / install 直接打开对应界面，方便截图看效果
+  (function () {
+    var o = new URLSearchParams(location.search).get('open');
+    if (!o) return;
+    // 截图其他界面时别让首次引导再盖上来
+    if (o !== 'onboard') { try { localStorage.setItem('memory_onboard_v1', '1'); } catch (e) {} }
+    setTimeout(function () {
+      if (o === 'search') { MY.searchOpen(); MY.searchRun('毕业'); }
+      if (o === 'onboard') { MY.onboard(true); }
+      if (o === 'share') { MY.share(); }
+      if (o === 'install') {
+        MY.confirm({
+          title: '装到桌面',
+          desc: '安卓用 Chrome 打开本页，右上角三个点 →「安装应用」或「添加到主屏幕」。装完像 App 一样全屏打开。',
+          okText: '知道了',
+          cancelText: '关闭'
+        });
+      }
+      if (o === 'invite') {
+        var orig = HTMLAnchorElement.prototype.click;
+        var shot = null;
+        HTMLAnchorElement.prototype.click = function () { shot = this.href; };
+        MY.makeInvite();
+        HTMLAnchorElement.prototype.click = orig;
+        var wrap = document.createElement('div');
+        wrap.style.cssText = 'position:fixed;inset:0;background:#05050c;z-index:9999;display:flex;align-items:center;justify-content:center';
+        wrap.innerHTML = shot
+          ? '<img src="' + shot + '" style="max-height:96vh;max-width:96vw;box-shadow:0 30px 80px rgba(0,0,0,.6)">'
+          : '<div style="color:#f66;font:14px monospace">INVITE FAILED</div>';
+        document.body.appendChild(wrap);
+      }
+      if (o === 'lb') {
+        MY.go('gallery');
+        var ps = (MY.state.data || {}).photos || [];
+        if (ps.length) MY.lightbox(ps, 0);
+      }
+      if (o === 'card') {
+        MY.go('gallery');
+        var ps0 = (MY.state.data || {}).photos || [];
+        var origClick = HTMLAnchorElement.prototype.click;
+        var shot = null;
+        HTMLAnchorElement.prototype.click = function () { shot = this.href; };
+        MY.makeCard(ps0[0] || { title: '那年', date: '2026-06-20' });
+        HTMLAnchorElement.prototype.click = origClick;
+        var wrap = document.createElement('div');
+        wrap.style.cssText = 'position:fixed;inset:0;background:#05050c;z-index:9999;display:flex;align-items:center;justify-content:center';
+        wrap.innerHTML = shot
+          ? '<img src="' + shot + '" style="max-height:96vh;max-width:96vw;box-shadow:0 30px 80px rgba(0,0,0,.6)">'
+          : '<div style="color:#f66;font:14px monospace">CARD FAILED</div>';
+        document.body.appendChild(wrap);
+      }
+      if (o === 'guess') { MY.go('interact'); MY.interactTab('guess'); }
+      if (o === 'guess2') {
+        MY.go('interact'); MY.interactTab('guess');
+        setTimeout(function () {
+          var b = document.querySelector('#pane-guess .guess-opt');
+          if (b) b.click();
+        }, 200);
+      }
+    }, 700);
+  })();
+</script>
+</body>
+</html>

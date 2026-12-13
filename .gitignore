@@ -1,0 +1,22 @@
+# 密码和素材，别提交
+memory/config.php
+memory/uploads/
+memory/music/
+memory/导入/
+shots/
+_v1备份/
+*.zip
+
+# Android 构建产物
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.keystore
+*.jks
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
