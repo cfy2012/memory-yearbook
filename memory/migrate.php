@@ -14,7 +14,7 @@
 require_once __DIR__ . '/config.php';
 
 // 改动结构时把这个版本号 +1，部署后首次访问即自动升级
-define('SCHEMA_VER', '7');
+define('SCHEMA_VER', '8');
 
 // ============ 探测工具 ============
 
@@ -65,6 +65,25 @@ function mig_tables() {
                 `is_default` TINYINT DEFAULT 0,
                 `last_login` DATETIME DEFAULT NULL,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )' . $opt,
+
+        // 老师账号（独立用户类别，与同学录完全分开）
+        'teachers' =>
+            'CREATE TABLE IF NOT EXISTS `teachers` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `name` VARCHAR(50) NOT NULL,
+                `username` VARCHAR(50) DEFAULT \'\',
+                `pwd` VARCHAR(255) DEFAULT \'\',
+                `subject` VARCHAR(50) DEFAULT \'\' COMMENT \'任教学科\',
+                `title` VARCHAR(50) DEFAULT \'\' COMMENT \'职称/身份\',
+                `avatar` VARCHAR(20) DEFAULT \'\',
+                `motto` VARCHAR(300) DEFAULT \'\',
+                `quote` TEXT DEFAULT NULL,
+                `status` TINYINT DEFAULT 1 COMMENT \'1=启用 0=停用\',
+                `sort_order` INT DEFAULT 0,
+                `last_login` DATETIME DEFAULT NULL,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX `idx_teacher_status` (`status`)
             )' . $opt,
 
         // 操作日志

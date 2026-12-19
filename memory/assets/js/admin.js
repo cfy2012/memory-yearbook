@@ -90,6 +90,23 @@
              ['dream', '梦想'], ['food', '爱吃'], ['song', '歌曲']],
       required: ['name']
     },
+    teachers: {
+      label: '老师', order: true,
+      title: function (r) { return r.name || ''; },
+      meta: function (r) {
+        var t = [r.subject, r.title].filter(Boolean).join(' · ');
+        if (r.status === '0' || r.status === 0) t = (t ? t + ' · ' : '') + '已停用';
+        return t;
+      },
+      fields: [{ k: 'name', l: '姓名' }, { k: 'subject', l: '任教学科' },
+               { k: 'title', l: '职称 / 身份' }, { k: 'avatar', l: '头像缩写', tip: '1-2 个字' },
+               { k: 'motto', l: '给学生的一句话' }, { k: 'quote', l: '老师寄语', area: true },
+               { k: 'username', l: '教师账号', tip: '可选，老师可用姓名或这个账号登录' },
+               { k: 'status', l: '状态（1启用 / 0停用）' }],
+      cols: [['name', '姓名'], ['subject', '任教学科'], ['title', '职称'],
+             ['avatar', '头像缩写'], ['motto', '一句话'], ['quote', '寄语'], ['username', '教师账号'], ['status', '状态']],
+      required: ['name']
+    },
     messages: {
       label: '寄语',
       title: function (r) { return r.author || ''; },
@@ -171,6 +188,7 @@
     { group: '内容管理' },
     { id: 'photos', label: '相册', icon: '🖼' },
     { id: 'classmates', label: '同学', icon: '👥' },
+    { id: 'teachers', label: '老师', icon: '👨‍🏫' },
     { id: 'messages', label: '寄语', icon: '💬' },
     { id: 'memories', label: '回忆录', icon: '🕰' },
     { id: 'stats', label: '账单数字', icon: '🔢' },

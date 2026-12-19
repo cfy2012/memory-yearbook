@@ -562,6 +562,29 @@
     open: function () {
       MY.api.get('my_profile').then(function (res) {
         var u = (res && res.user) || {};
+        // 老师：独立的教师资料（任教学科 / 职称 / 寄语），和学生同学录完全分开
+        if (res && res.type === 'teacher') {
+          var tf = [
+            ['subject', '任教学科', 'text'], ['title', '职称 / 身份', 'text'],
+            ['avatar', '头像缩写（如 W）', 'text'], ['motto', '给学生的一句话', 'text']
+          ];
+          MY.modal('<h3>我的教师资料</h3><div class="sub">' + esc(u.name || me()) + ' · 老师</div>' +
+            tf.map(function (x) {
+              return '<label class="field"><span>' + x[1] + '</span><input class="input" id="pf_' + x[0] + '" type="' + x[2] + '" value="' + esc(u[x[0]] || '') + '"></label>';
+            }).join('') +
+            '<label class="field"><span>老师寄语</span><textarea class="textarea" id="pf_quote" style="min-height:80px">' + esc(u.quote || '') + '</textarea></label>' +
+            '<button class="btn primary wide" id="pfSave">保存</button>');
+          $('#pfSave').addEventListener('click', function () {
+            var data = {};
+            tf.forEach(function (x) { data[x[0]] = $('#pf_' + x[0]).value; });
+            data.quote = $('#pf_quote').value;
+            MY.api.post('update_my_profile', data).then(function (r) {
+              if (r && r.ok) { MY.toast('已保存', 'ok'); MY.closeModal(); MY.reload(); }
+              else MY.toast('请先登录老师账号');
+            });
+          });
+          return;
+        }
         var f = [
           ['name', '姓名', 'text'], ['avatar', '头像缩写（如 CS）', 'text'],
           ['birthday', '生日', 'date'], ['role', '职务', 'text'],

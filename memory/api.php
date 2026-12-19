@@ -26,6 +26,10 @@ function table_meta() {
                          'cols' => ['name', 'avatar', 'role', 'zodiac', 'location', 'motto', 'quote',
                                     'birthday', 'gender', 'hometown', 'qq', 'wechat', 'dream', 'food',
                                     'song', 'status', 'username', 'sort_order']],
+        // 用户三类：admin(admins) / student(classmates) / teacher(teachers)，各用各的表
+        'teachers'   => ['label' => '老师', 'order' => 'sort_order', 'title' => 'name',
+                         'cols' => ['name', 'subject', 'title', 'avatar', 'motto', 'quote',
+                                    'status', 'username', 'sort_order']],
         'messages'   => ['label' => '寄语', 'order' => null, 'title' => 'author',
                          'cols' => ['author', 'role', 'avatar', 'content']],
         'memories'   => ['label' => '回忆录', 'order' => 'sort_order', 'title' => 'title',
@@ -52,6 +56,7 @@ function table_required($table) {
     $map = [
         'photos'     => ['url'],
         'classmates' => ['name'],
+        'teachers'   => ['name'],
         'messages'   => ['content'],
         'memories'   => ['title'],
         'stats'      => ['label'],
@@ -71,6 +76,17 @@ function client_ip() {
         }
     }
     return '0.0.0.0';
+}
+
+/**
+ * 当前前台身份：admin（后台管理员）/ teacher（老师）/ student（学生）/ guest
+ * 三类用户各用各的表，会话里各自独立的 id，互不混用
+ */
+function current_user_type() {
+    if (!empty($_SESSION['is_admin']))   return 'admin';
+    if (!empty($_SESSION['teacher_id'])) return 'teacher';
+    if (!empty($_SESSION['classmate_id'])) return 'student';
+    return 'guest';
 }
 
 function current_admin() {
@@ -225,7 +241,7 @@ if ($action === 'ping') {
         $pdo = getDB();
         $out['db'] = 'OK';
         $out['tables'] = [];
-        $tables = ['settings','classmates','photos','messages','memories','stats','fortunes','guestbook',
+        $tables = ['settings','classmates','teachers','photos','messages','memories','stats','fortunes','guestbook',
                    'capsules','chat_messages','moods','format_messages',
                    'recycle','admins','admin_log','login_try','mutes','visits','admin_notice','badwords'];
         foreach ($tables as $t) {
@@ -320,6 +336,8 @@ switch ($action) {
         // 防会话固定
         session_regenerate_id(true);
         $_SESSION['is_admin']   = true;
+        $_SESSION['user_type']  = 'admin';
+        unset($_SESSION['classmate_id'], $_SESSION['teacher_id']);
         $_SESSION['admin_user'] = $who['username'];
         $_SESSION['admin_name'] = $who['name'];
         $_SESSION['admin_role'] = $who['role'];
@@ -425,7 +443,7 @@ switch ($action) {
   case 'counts':
     require_perm('view');
     $out = [];
-    foreach (['photos','classmates','messages','memories','stats','fortunes','guestbook','capsules'] as $t) {
+    foreach (['photos','classmates','teachers','messages','memories','stats','fortunes','guestbook','capsules'] as $t) {
         try { $out[$t] = (int)getDB()->query("SELECT COUNT(*) FROM `$t`")->fetchColumn(); }
         catch (Exception $e) { $out[$t] = 0; }
     }
@@ -712,7 +730,7 @@ switch ($action) {
 
   case 'backup_export':
     require_perm('manage');
-    $tables = ['settings','photos','classmates','messages','memories','stats','fortunes',
+    $tables = ['settings','photos','classmates','teachers','messages','memories','stats','fortunes',
                'guestbook','capsules','chat_messages','moods','format_messages'];
     $data = []; $skipped = [];
     foreach ($tables as $t) {
@@ -735,7 +753,7 @@ switch ($action) {
     $in = json_decode($raw, true);
     if (!is_array($in) || !isset($in['data'])) json_out(['ok' => false, 'error' => '备份文件格式不对']);
 
-    $allowed = ['settings','photos','classmates','messages','memories','stats','fortunes',
+    $allowed = ['settings','photos','classmates','teachers','messages','memories','stats','fortunes',
                 'guestbook','capsules','chat_messages','moods','format_messages'];
     $pdo = getDB();
     $imported = 0; $failed = []; $unknown = [];
@@ -966,7 +984,7 @@ switch ($action) {
 
   case 'dashboard':
     require_perm('view');
-    $tables = ['classmates','photos','messages','memories','stats','fortunes','guestbook',
+    $tables = ['classmates','teachers','photos','messages','memories','stats','fortunes','guestbook',
                'capsules','chat_messages','moods','format_messages'];
     $counts = [];
     foreach ($tables as $t) {
@@ -1095,7 +1113,7 @@ switch ($action) {
 
     // 数据量
     $total = 0;
-    foreach (['photos','classmates','messages','memories','guestbook','capsules','chat_messages'] as $t) {
+    foreach (['photos','classmates','teachers','messages','memories','guestbook','capsules','chat_messages'] as $t) {
         try { $total += (int)$pdo->query("SELECT COUNT(*) FROM `$t`")->fetchColumn(); } catch (Exception $e) {}
     }
     $checks[] = ['数据总行数', (string)$total, $total > 5000 ? 'warn' : 'ok'];
@@ -1176,8 +1194,11 @@ switch ($action) {
     $stored = setting('gate_pwd', '');
     if ($stored === '') $stored = '2023';
     if (check_password($pwd, $stored)) {
+        // 访客：清掉具体身份（学生/老师），只保留“通过门禁”
+        unset($_SESSION['classmate_id'], $_SESSION['teacher_id'], $_SESSION['is_admin']);
+        $_SESSION['user_type'] = 'guest';
         $_SESSION['gate_passed'] = true;
-        json_out(['ok' => true]);
+        json_out(['ok' => true, 'type' => 'guest']);
     }
     json_out(['ok' => false, 'error' => '密码不对']);
     break;
@@ -1241,6 +1262,12 @@ switch ($action) {
         catch (Exception $e2) {}
     }
 
+    // 老师：独立于同学录，只在“老师”板块展示
+    $teachers = [];
+    try {
+        $teachers = getDB()->query('SELECT id,name,subject,title,avatar,motto,quote FROM teachers WHERE status <> 0 ORDER BY sort_order, id')->fetchAll();
+    } catch (Exception $e) {}
+
     // 照片互动：点赞数 / 评论数 / 我点过的
     $photoStats = [];
     $photoLiked = [];
@@ -1275,6 +1302,7 @@ switch ($action) {
         // 只给前台需要的字段，避免把敏感列（如 pwd）暴露出去
         'photos' => $photos,
         'classmates' => $classmates,
+        'teachers' => $teachers,
         'messages' => getDB()->query('SELECT id,author,role,avatar,content FROM messages ORDER BY id')->fetchAll(),
         'memories' => getDB()->query('SELECT id,date,title,type,description,sort_order FROM memories ORDER BY sort_order, id')->fetchAll(),
         'stats' => getDB()->query('SELECT id,icon,num,label FROM stats ORDER BY id')->fetchAll(),
@@ -1854,37 +1882,94 @@ switch ($action) {
     }
     break;
 
-  case 'classmate_login':
+  // ------------------------------------------------------------
+  //  用户体系：admin（admins）/ student（classmates）/ teacher（teachers）
+  //  三张表、三套登录、三套资料，身份互斥，不会混在一起
+  // ------------------------------------------------------------
+
+  case 'classmate_login':   // 学生登录：姓名 + 密码
     $name = clean($POST['name'] ?? '');
     $pwd = $POST['pwd'] ?? '';
     $stmt = getDB()->prepare('SELECT * FROM classmates WHERE name = ? LIMIT 1');
     $stmt->execute([$name]);
     $u = $stmt->fetch();
     if (!$u) json_out(['ok' => false, 'error' => '没这个人']);
+    if (isset($u['status']) && (int)$u['status'] === 0) json_out(['ok' => false, 'error' => '该同学账号已停用']);
     $storedPwd = $u['pwd'] ?? '';
     if (empty($storedPwd)) {
         if (strlen($pwd) < 4) json_out(['ok' => false, 'error' => '密码至少4位']);
         getDB()->prepare('UPDATE classmates SET pwd = ? WHERE id = ?')->execute([password_hash($pwd, PASSWORD_DEFAULT), $u['id']]);
         $_SESSION['classmate_id'] = $u['id'];
+        $_SESSION['user_type'] = 'student';
+        unset($_SESSION['teacher_id'], $_SESSION['is_admin']);
         $_SESSION['gate_passed'] = true;
-        json_out(['ok' => true, 'user' => ['id' => $u['id'], 'name' => $u['name']], 'first' => true]);
+        json_out(['ok' => true, 'type' => 'student', 'user' => ['id' => $u['id'], 'name' => $u['name']], 'first' => true]);
     }
     if (check_password($pwd, $storedPwd)) {
         $_SESSION['classmate_id'] = $u['id'];
+        $_SESSION['user_type'] = 'student';
+        unset($_SESSION['teacher_id'], $_SESSION['is_admin']);
         $_SESSION['gate_passed'] = true;
-        json_out(['ok' => true, 'user' => ['id' => $u['id'], 'name' => $u['name']]]);
+        json_out(['ok' => true, 'type' => 'student', 'user' => ['id' => $u['id'], 'name' => $u['name']]]);
+    }
+    json_out(['ok' => false, 'error' => '密码不对']);
+    break;
+
+  case 'teacher_login':     // 老师登录：姓名或教师账号 + 密码（独立于学生）
+    $name = clean($POST['name'] ?? '');
+    $pwd = $POST['pwd'] ?? '';
+    $stmt = getDB()->prepare('SELECT * FROM teachers WHERE name = ? OR (username <> \'\' AND username = ?) LIMIT 1');
+    $stmt->execute([$name, $name]);
+    $u = $stmt->fetch();
+    if (!$u) json_out(['ok' => false, 'error' => '没这位老师']);
+    if (isset($u['status']) && (int)$u['status'] === 0) json_out(['ok' => false, 'error' => '该老师账号已停用']);
+    $storedPwd = $u['pwd'] ?? '';
+    if (empty($storedPwd)) {
+        if (strlen($pwd) < 4) json_out(['ok' => false, 'error' => '密码至少4位']);
+        getDB()->prepare('UPDATE teachers SET pwd = ?, last_login = NOW() WHERE id = ?')->execute([password_hash($pwd, PASSWORD_DEFAULT), $u['id']]);
+        $_SESSION['teacher_id'] = $u['id'];
+        $_SESSION['user_type'] = 'teacher';
+        unset($_SESSION['classmate_id'], $_SESSION['is_admin']);
+        $_SESSION['gate_passed'] = true;
+        json_out(['ok' => true, 'type' => 'teacher', 'user' => ['id' => $u['id'], 'name' => $u['name']], 'first' => true]);
+    }
+    if (check_password($pwd, $storedPwd)) {
+        $_SESSION['teacher_id'] = $u['id'];
+        $_SESSION['user_type'] = 'teacher';
+        unset($_SESSION['classmate_id'], $_SESSION['is_admin']);
+        $_SESSION['gate_passed'] = true;
+        try { getDB()->prepare('UPDATE teachers SET last_login = NOW() WHERE id = ?')->execute([$u['id']]); } catch (Exception $e) {}
+        json_out(['ok' => true, 'type' => 'teacher', 'user' => ['id' => $u['id'], 'name' => $u['name']]]);
     }
     json_out(['ok' => false, 'error' => '密码不对']);
     break;
 
   case 'my_profile':
+    if (!empty($_SESSION['teacher_id'])) {
+        $stmt = getDB()->prepare('SELECT id,name,username,subject,title,avatar,motto,quote FROM teachers WHERE id = ?');
+        $stmt->execute([$_SESSION['teacher_id']]);
+        json_out(['ok' => true, 'type' => 'teacher', 'user' => $stmt->fetch()]);
+    }
     if (empty($_SESSION['classmate_id'])) json_out(['ok' => false]);
-    $stmt = getDB()->prepare('SELECT * FROM classmates WHERE id = ?');
+    $stmt = getDB()->prepare('SELECT id,name,username,avatar,role,zodiac,location,motto,quote,birthday,gender,hometown,qq,wechat,dream,food,song,status,sort_order FROM classmates WHERE id = ?');
     $stmt->execute([$_SESSION['classmate_id']]);
-    json_out(['ok' => true, 'user' => $stmt->fetch()]);
+    json_out(['ok' => true, 'type' => 'student', 'user' => $stmt->fetch()]);
     break;
 
   case 'update_my_profile':
+    // 老师改自己的教师资料（字段和学生完全不同）
+    if (!empty($_SESSION['teacher_id'])) {
+        $id = $_SESSION['teacher_id'];
+        $fields = ['subject','title','avatar','motto','quote'];
+        $set = []; $vals = [];
+        foreach ($fields as $f) {
+            if (isset($POST[$f])) { $set[] = "`$f` = ?"; $vals[] = clean($POST[$f]); }
+        }
+        if (!$set) json_out(['ok' => false]);
+        $vals[] = $id;
+        getDB()->prepare('UPDATE teachers SET ' . implode(',', $set) . ' WHERE id = ?')->execute($vals);
+        json_out(['ok' => true]);
+    }
     if (empty($_SESSION['classmate_id'])) json_out(['ok' => false]);
     $id = $_SESSION['classmate_id'];
     $fields = ['avatar','role','zodiac','location','motto','quote','birthday','gender','hometown','qq','wechat','dream','food','song'];
@@ -1938,7 +2023,7 @@ switch ($action) {
   case 'admin_list':
     require_perm('view');
     $out = [];
-    foreach (['photos','classmates','messages','memories','stats','fortunes','guestbook','capsules'] as $t) {
+    foreach (['photos','classmates','teachers','messages','memories','stats','fortunes','guestbook','capsules'] as $t) {
         $out[$t] = getDB()->query("SELECT * FROM `$t` ORDER BY id")->fetchAll();
     }
     $out['settings'] = [

@@ -244,14 +244,39 @@
       (groups[k] = groups[k] || []).push(c);
     });
 
+    var teachers = (d().teachers || []).slice();
+    var tHtml = '';
+    if (teachers.length) {
+      tHtml = '<div class="group-title">老师 · ' + teachers.length + ' 位</div>' +
+        '<div class="roster" id="teacherGrid">' +
+        teachers.map(function (t) {
+          var sub = [t.subject, t.title].filter(Boolean).join(' · ');
+          return '<div class="card hover person teacher-card" data-tid="' + t.id + '">' +
+            '<div class="avatar">' + MY.initial(t.name, t.avatar) + '</div>' +
+            '<b>' + esc(t.name) + '</b>' +
+            '<div class="role">' + esc(sub || '老师') + '</div>' +
+            '<div class="motto">' + esc(t.motto || t.quote || '老师还没有留下寄语') + '</div>' +
+            '</div>';
+        }).join('') + '</div>';
+    }
+
     host.innerHTML =
       '<div class="head reveal"><div class="eyebrow">Chapter 03</div><h2>同学名册</h2>' +
       '<p>一个个对号入座，看看少了谁。点开是他们的同学录。</p></div>' +
       '<div class="search"><i data-lucide="search"></i>' +
       '<input class="input" id="rosterSearch" placeholder="搜索名字、星座、座右铭、现居地…" value="' + esc(MY._rosterQ || '') + '">' +
       '<span class="clear" id="rosterClear"><i data-lucide="x" style="width:14px;height:14px"></i></span></div>' +
+      tHtml +
       '<div class="group-title">' + (q ? '搜索结果' : '全部同学') + ' · ' + list.length + ' 人</div>' +
       '<div class="roster" id="rosterGrid"></div>';
+
+    host.querySelectorAll('#teacherGrid .teacher-card').forEach(function (n) {
+      n.addEventListener('click', function () {
+        var tid = parseInt(n.getAttribute('data-tid'), 10);
+        var t = (d().teachers || []).filter(function (x) { return +x.id === tid; })[0];
+        if (t) MY.teacherModal(t);
+      });
+    });
 
     var g = $('#rosterGrid');
     if (!list.length) {
@@ -322,6 +347,20 @@
         if (t) { t.value = '@' + c.name + ' '; t.focus(); }
       }, 150);
     });
+  };
+
+  // 老师卡片：只展示教师资料（不进同学录、不参与猜同学、不算同班同学人数）
+  MY.teacherModal = function (t) {
+    var rows = [
+      ['任教学科', t.subject], ['职称 / 身份', t.title],
+      ['给学生的一句话', t.motto], ['老师寄语', t.quote]
+    ].filter(function (r) { return r[1]; });
+    MY.modal(
+      '<h3>' + esc(t.name) + '</h3><div class="sub">老师</div>' +
+      '<div class="avatar lg" style="margin:0 auto 20px">' + MY.initial(t.name, t.avatar) + '</div>' +
+      (rows.length ? rows.map(function (r) { return '<div class="kv"><span class="k">' + r[0] + '</span><span class="v">' + esc(r[1]) + '</span></div>'; }).join('')
+                  : '<div class="sub" style="text-align:center">老师还没有填写资料</div>')
+    );
   };
 
   /* ---------------- 寄语 ---------------- */

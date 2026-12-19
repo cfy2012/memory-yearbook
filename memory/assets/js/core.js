@@ -9,7 +9,8 @@
   MY.boot = window.MEMORY_BOOT || {};
   MY.state = {
     me: '',
-    role: '',
+    role: localStorage.getItem('memory_role') || sessionStorage.getItem('memory_role') || '',   // admin / student / teacher / guest
+    userType: sessionStorage.getItem('memory_role') || '',
     data: null,
     view: 'home',
     theme: (new URLSearchParams(location.search).get('theme')) || localStorage.getItem('memory_theme') || 'dark',
@@ -201,6 +202,7 @@
     if (saved) { nameEl.value = saved; }
     if (sessionStorage.getItem('memory_gate') === '1' || (MY.isDemo && window.MEMORY_AS)) {
       MY.state.me = window.MEMORY_AS || saved || '同学';
+      if (MY.state.role && MY.state.role !== 'admin') MY.state.userType = MY.state.role;
       gate.classList.add('hide');
       MY.start();
       return;
@@ -210,10 +212,12 @@
       pwdEl.classList.add('err');
       setTimeout(function () { pwdEl.classList.remove('err'); }, 500);
     }
-    function ok(name) {
+    function ok(name, type) {
       MY.state.me = name || '同学';
-      MY.state.role = name === 'admin' ? 'admin' : 'student';
+      MY.state.role = type || 'student';
+      MY.state.userType = type || 'student';
       localStorage.setItem('memory_me', MY.state.me);
+      try { localStorage.setItem('memory_role', MY.state.role); sessionStorage.setItem('memory_role', MY.state.role); } catch (e) {}
       sessionStorage.setItem('memory_gate', '1');
       gate.classList.add('hide');
       MY.start();
@@ -230,20 +234,24 @@
         return;
       }
       btn.disabled = true;
-      var req = name && name !== 'guest' && name !== 'admin'
+      var req = name && name !== 'guest'
         ? MY.api.post('classmate_login', { name: name, pwd: pwd }).then(function (res) {
             if (res && res.ok) return res;
-            // 名册里没这个人，退回班级访客密码，昵称照样记住
-            return MY.api.post('login_guest', { pwd: pwd }).then(function (r2) {
-              if (r2 && r2.ok) { r2.guestName = name; return r2; }
-              return res;
+            // 不在同学表里 → 再试老师表（老师跟学生完全分开）
+            return MY.api.post('teacher_login', { name: name, pwd: pwd }).then(function (tr) {
+              if (tr && tr.ok) return tr;
+              // 都不是 → 退回班级访客密码，昵称照样记住
+              return MY.api.post('login_guest', { pwd: pwd }).then(function (r2) {
+                if (r2 && r2.ok) { r2.guestName = name; return r2; }
+                return res;
+              });
             });
           })
         : MY.api.post('login_guest', { pwd: pwd });
       req.then(function (res) {
         btn.disabled = false;
         if (res && res.ok) {
-          ok(res.guestName || name);
+          ok(res.guestName || name, res.guestName ? 'guest' : (res.type || 'student'));
         } else {
           fail();
           MY.toast((res && (res.error || res.msg)) || '密码不对', 'bad');
