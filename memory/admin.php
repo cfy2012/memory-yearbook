@@ -90,6 +90,7 @@ header('Pragma: no-cache');
     <div class="admin-panel" id="panel-photos"></div>
     <div class="admin-panel" id="panel-classmates"></div>
     <div class="admin-panel" id="panel-teachers"></div>
+    <div class="admin-panel" id="panel-approvals"></div>
     <div class="admin-panel" id="panel-messages"></div>
     <div class="admin-panel" id="panel-memories"></div>
     <div class="admin-panel" id="panel-stats"></div>

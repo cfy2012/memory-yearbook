@@ -14,7 +14,7 @@
 require_once __DIR__ . '/config.php';
 
 // 改动结构时把这个版本号 +1，部署后首次访问即自动升级
-define('SCHEMA_VER', '8');
+define('SCHEMA_VER', '9');
 
 // ============ 探测工具 ============
 
@@ -84,6 +84,23 @@ function mig_tables() {
                 `last_login` DATETIME DEFAULT NULL,
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX `idx_teacher_status` (`status`)
+            )' . $opt,
+
+        // 学生/老师资料补充审批队列（内容超过阈值时先存这里，管理员通过后再生效）
+        'profile_pending' =>
+            'CREATE TABLE IF NOT EXISTS `profile_pending` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `user_type` VARCHAR(10) NOT NULL COMMENT \'student / teacher\',
+                `user_id` INT NOT NULL,
+                `user_name` VARCHAR(50) DEFAULT \'\',
+                `data` TEXT,
+                `chars` INT DEFAULT 0,
+                `status` VARCHAR(10) DEFAULT \'pending\' COMMENT \'pending/approved/rejected\',
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `reviewed_at` DATETIME DEFAULT NULL,
+                `reviewed_by` VARCHAR(50) DEFAULT \'\',
+                INDEX `idx_pp_status` (`status`),
+                INDEX `idx_pp_user` (`user_type`,`user_id`)
             )' . $opt,
 
         // 操作日志

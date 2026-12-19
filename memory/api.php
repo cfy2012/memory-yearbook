@@ -57,6 +57,7 @@ function table_required($table) {
         'photos'     => ['url'],
         'classmates' => ['name'],
         'teachers'   => ['name'],
+        'profile_pending' => ['user_name'],
         'messages'   => ['content'],
         'memories'   => ['title'],
         'stats'      => ['label'],
@@ -450,6 +451,8 @@ switch ($action) {
     // 待审留言 / 未读通知 / 回收站
     try { $out['pending_guestbook'] = (int)getDB()->query('SELECT COUNT(*) FROM `guestbook` WHERE `approved` = 0')->fetchColumn(); }
     catch (Exception $e) { $out['pending_guestbook'] = 0; }
+    try { $out['pending_profiles'] = (int)getDB()->query("SELECT COUNT(*) FROM `profile_pending` WHERE `status` = 'pending'")->fetchColumn(); }
+    catch (Exception $e) { $out['pending_profiles'] = 0; }
     try { $out['unread_notice'] = (int)getDB()->query('SELECT COUNT(*) FROM `admin_notice` WHERE `is_read` = 0')->fetchColumn(); }
     catch (Exception $e) { $out['unread_notice'] = 0; }
     try { $out['recycle'] = (int)getDB()->query('SELECT COUNT(*) FROM `recycle`')->fetchColumn(); }
@@ -731,7 +734,7 @@ switch ($action) {
   case 'backup_export':
     require_perm('manage');
     $tables = ['settings','photos','classmates','teachers','messages','memories','stats','fortunes',
-               'guestbook','capsules','chat_messages','moods','format_messages'];
+               'guestbook','capsules','chat_messages','moods','format_messages','profile_pending'];
     $data = []; $skipped = [];
     foreach ($tables as $t) {
         try { $data[$t] = getDB()->query("SELECT * FROM `$t`")->fetchAll(); }
@@ -754,7 +757,7 @@ switch ($action) {
     if (!is_array($in) || !isset($in['data'])) json_out(['ok' => false, 'error' => '备份文件格式不对']);
 
     $allowed = ['settings','photos','classmates','teachers','messages','memories','stats','fortunes',
-                'guestbook','capsules','chat_messages','moods','format_messages'];
+                'guestbook','capsules','chat_messages','moods','format_messages','profile_pending'];
     $pdo = getDB();
     $imported = 0; $failed = []; $unknown = [];
 
@@ -1957,30 +1960,103 @@ switch ($action) {
     break;
 
   case 'update_my_profile':
-    // 老师改自己的教师资料（字段和学生完全不同）
+    // 学生 / 老师本人补充资料；字数超过阈值先进入审批队列，管理员通过后才生效
+    $PROFILE_REVIEW_CHARS = 300;
     if (!empty($_SESSION['teacher_id'])) {
-        $id = $_SESSION['teacher_id'];
+        $userType = 'teacher'; $uid = (int)$_SESSION['teacher_id'];
         $fields = ['subject','title','avatar','motto','quote'];
-        $set = []; $vals = [];
-        foreach ($fields as $f) {
-            if (isset($POST[$f])) { $set[] = "`$f` = ?"; $vals[] = clean($POST[$f]); }
-        }
-        if (!$set) json_out(['ok' => false]);
-        $vals[] = $id;
-        getDB()->prepare('UPDATE teachers SET ' . implode(',', $set) . ' WHERE id = ?')->execute($vals);
-        json_out(['ok' => true]);
+        $nameStmt = getDB()->prepare('SELECT name FROM teachers WHERE id = ?'); $nameStmt->execute([$uid]);
+        $uname = (string)$nameStmt->fetchColumn();
+    } elseif (!empty($_SESSION['classmate_id'])) {
+        $userType = 'student'; $uid = (int)$_SESSION['classmate_id'];
+        $fields = ['avatar','role','zodiac','location','motto','quote','birthday','gender','hometown','qq','wechat','dream','food','song'];
+        $nameStmt = getDB()->prepare('SELECT name FROM classmates WHERE id = ?'); $nameStmt->execute([$uid]);
+        $uname = (string)$nameStmt->fetchColumn();
+    } else {
+        json_out(['ok' => false, 'error' => '请先登录']);
     }
-    if (empty($_SESSION['classmate_id'])) json_out(['ok' => false]);
-    $id = $_SESSION['classmate_id'];
-    $fields = ['avatar','role','zodiac','location','motto','quote','birthday','gender','hometown','qq','wechat','dream','food','song'];
-    $set = []; $vals = [];
+    $data = []; $chars = 0;
     foreach ($fields as $f) {
-        if (isset($POST[$f])) { $set[] = "`$f` = ?"; $vals[] = clean($POST[$f]); }
+        if (isset($POST[$f])) { $v = clean($POST[$f]); $data[$f] = $v; $chars += mb_strlen($v, 'UTF-8'); }
     }
-    if (!$set) json_out(['ok' => false]);
-    $vals[] = $id;
-    getDB()->prepare('UPDATE classmates SET ' . implode(',', $set) . ' WHERE id = ?')->execute($vals);
-    json_out(['ok' => true]);
+    if (!$data) json_out(['ok' => false]);
+    if ($chars > $PROFILE_REVIEW_CHARS) {
+        try {
+            getDB()->prepare("DELETE FROM profile_pending WHERE user_type = ? AND user_id = ? AND status = 'pending'")->execute([$userType, $uid]);
+            getDB()->prepare('INSERT INTO profile_pending (user_type, user_id, user_name, data, chars) VALUES (?,?,?,?,?)')
+                ->execute([$userType, $uid, $uname, json_encode($data, JSON_UNESCAPED_UNICODE), $chars]);
+            json_out(['ok' => true, 'pending' => true, 'message' => '内容较多（' . $chars . ' 字），已提交管理员审批，通过后生效']);
+        } catch (Exception $e) {
+            json_out(['ok' => false, 'error' => '提交审批失败']);
+        }
+    }
+    $table = $userType === 'teacher' ? 'teachers' : 'classmates';
+    $set = []; $vals = [];
+    foreach ($data as $f => $v) { $set[] = "`$f` = ?"; $vals[] = $v; }
+    $vals[] = $uid;
+    getDB()->prepare("UPDATE `$table` SET " . implode(',', $set) . ' WHERE id = ?')->execute($vals);
+    json_out(['ok' => true, 'pending' => false]);
+    break;
+
+  // ---------- 资料审批（管理员） ----------
+  case 'profile_pending_list':
+    require_perm('view');
+    $rows = getDB()->query("SELECT * FROM profile_pending WHERE status = 'pending' ORDER BY id DESC LIMIT 200")->fetchAll();
+    $out = [];
+    foreach ($rows as $r) {
+        $d = json_decode((string)$r['data'], true) ?: [];
+        $cur = [];
+        try {
+            $tb = $r['user_type'] === 'teacher' ? 'teachers' : 'classmates';
+            $st = getDB()->prepare("SELECT * FROM `$tb` WHERE id = ?");
+            $st->execute([$r['user_id']]);
+            $cur = $st->fetch() ?: [];
+        } catch (Exception $e) {}
+        $out[] = [
+            'id' => (int)$r['id'], 'user_type' => $r['user_type'], 'user_id' => (int)$r['user_id'],
+            'user_name' => $r['user_name'], 'data' => $d, 'old' => $cur,
+            'chars' => (int)$r['chars'], 'created_at' => $r['created_at'],
+        ];
+    }
+    json_out(['ok' => true, 'rows' => $out]);
+    break;
+
+  case 'profile_pending_review':
+    require_perm('edit');
+    $action = ($POST['act'] ?? '') === 'reject' ? 'reject' : 'approve';
+    $ids = [];
+    if (!empty($POST['ids'])) { $tmp = json_decode((string)$POST['ids'], true); if (is_array($tmp)) $ids = array_map('intval', $tmp); }
+    if (!empty($POST['id'])) $ids[] = (int)$POST['id'];
+    $ids = array_values(array_unique(array_filter($ids)));
+    if (!$ids) json_out(['ok' => false, 'error' => '没有选中记录']);
+    $allow = [
+        'teacher' => ['subject','title','avatar','motto','quote'],
+        'student' => ['avatar','role','zodiac','location','motto','quote','birthday','gender','hometown','qq','wechat','dream','food','song'],
+    ];
+    $done = 0;
+    foreach ($ids as $id) {
+        $st = getDB()->prepare('SELECT * FROM profile_pending WHERE id = ?');
+        $st->execute([$id]); $row = $st->fetch();
+        if (!$row || $row['status'] !== 'pending') continue;
+        if ($action === 'approve') {
+            $d = json_decode((string)$row['data'], true) ?: [];
+            $ut = $row['user_type'] === 'teacher' ? 'teacher' : 'student';
+            $set = []; $vals = [];
+            foreach ($allow[$ut] as $f) {
+                if (array_key_exists($f, $d)) { $set[] = "`$f` = ?"; $vals[] = $d[$f]; }
+            }
+            if ($set) {
+                $tb = $ut === 'teacher' ? 'teachers' : 'classmates';
+                $vals[] = (int)$row['user_id'];
+                getDB()->prepare("UPDATE `$tb` SET " . implode(',', $set) . ' WHERE id = ?')->execute($vals);
+            }
+        }
+        getDB()->prepare('UPDATE profile_pending SET status = ?, reviewed_at = NOW(), reviewed_by = ? WHERE id = ?')
+            ->execute([$action === 'approve' ? 'approved' : 'rejected', $_SESSION['admin_user'] ?? 'admin', $id]);
+        $done++;
+    }
+    admin_log($action === 'approve' ? '通过资料审批' : '驳回资料审批', 'profile_pending', $done . ' 条');
+    json_out(['ok' => true, 'done' => $done]);
     break;
 
   case 'mood_list':

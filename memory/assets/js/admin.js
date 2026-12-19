@@ -189,6 +189,7 @@
     { id: 'photos', label: '相册', icon: '🖼' },
     { id: 'classmates', label: '同学', icon: '👥' },
     { id: 'teachers', label: '老师', icon: '👨‍🏫' },
+    { id: 'approvals', label: '资料审批', icon: '✅', count: 'pending_profiles' },
     { id: 'messages', label: '寄语', icon: '💬' },
     { id: 'memories', label: '回忆录', icon: '🕰' },
     { id: 'stats', label: '账单数字', icon: '🔢' },
@@ -257,6 +258,7 @@
       setCnt('notices', COUNTS.unread_notice);
       setCnt('recycle', COUNTS.recycle);
       setCnt('guestbook', COUNTS.pending_guestbook);
+      setCnt('approvals', COUNTS.pending_profiles);
       setCnt('capsules', COUNTS.soon_capsule);
       var nb = $('noticeDot');
       if (nb) nb.style.display = COUNTS.unread_notice > 0 ? 'inline-block' : 'none';
@@ -268,7 +270,7 @@
     if (!v) { el.textContent = ''; el.style.display = 'none'; return; }
     el.textContent = v;
     el.style.display = '';
-    el.classList.toggle('hot', panel === 'guestbook' || panel === 'notices');
+    el.classList.toggle('hot', panel === 'guestbook' || panel === 'notices' || panel === 'approvals');
   }
 
   // ============================================================
@@ -990,6 +992,106 @@
   // 面板实现
   // ============================================================
   var PANELS = {};
+
+  // ---------- 资料审批（学生 / 老师超过字数阈值的资料补充） ----------
+  (function () {
+    var LABELS = {
+      avatar: '头像缩写', role: '职务', zodiac: '星座', location: '现居地', motto: '座右铭 / 一句话',
+      quote: '一句话 / 寄语', birthday: '生日', gender: '性别', hometown: '家乡', qq: 'QQ',
+      wechat: '微信', dream: '梦想', food: '喜欢的食物', song: '喜欢听的歌',
+      subject: '任教学科', title: '职称 / 身份'
+    };
+    var sel = {};
+    function label(k) { return LABELS[k] || k; }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+
+    function review(ids, act, cb) {
+      api('profile_pending_review', { act: act, ids: JSON.stringify(ids) }, function (res) {
+        if (res && res.ok) { toast(act === 'approve' ? '已通过 ' + res.done + ' 条' : '已驳回 ' + res.done + ' 条'); cb && cb(); }
+        else toast((res && res.error) || '操作失败', true);
+      });
+    }
+
+    PANELS.approvals = function () {
+      var host = $('panel-approvals');
+      if (!host) return;
+      sel = {};
+      host.innerHTML = '<div class="admin-header"><div><h1>资料审批</h1>' +
+        '<div class="sub">学生 / 老师自己补充资料：总字数超过 300 字会进这里，通过后才对外生效</div></div>' +
+        '<div class="actions" id="apprHeads"></div></div>' +
+        '<div class="bulkbar" id="apprBulk"></div>' +
+        '<div id="apprList"><div class="empty glass-card">加载中…</div></div>';
+
+      api('profile_pending_list', {}, function (res) {
+        var rows = (res && res.ok && res.rows) || [];
+        var box = $('apprList');
+        if (!box) return;
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty glass-card"><div class="big">✅</div>没有待审批的资料，都处理完了</div>';
+          $('apprHeads').innerHTML = '';
+          return;
+        }
+        $('apprHeads').innerHTML = '<button class="btn btn-print" style="background:#16a34a;color:#fff" id="apprAllOk">全部通过（' + rows.length + '）</button>';
+        $('apprAllOk').addEventListener('click', function () {
+          confirmBox('确定把 ' + rows.length + ' 条待审批资料全部通过？', function () {
+            review(rows.map(function (r) { return r.id; }), 'approve', function () { refreshCounts(); PANELS.approvals(); });
+          });
+        });
+
+        box.innerHTML = rows.map(function (r) {
+          var isT = r.user_type === 'teacher';
+          var old = r.old || {};
+          var lines = Object.keys(r.data || {}).filter(function (k) {
+            return String(r.data[k] == null ? '' : r.data[k]) !== String(old[k] == null ? '' : old[k]);
+          }).map(function (k) {
+            var ov = old[k] ? String(old[k]) : '（空）';
+            return '<div class="meta" style="margin-top:4px"><b>' + esc(label(k)) + '</b>：' +
+              '<span style="color:#8a8f9e;text-decoration:line-through">' + esc(ov.slice(0, 80)) + '</span> → ' +
+              '<span style="color:#e8ebf5">' + esc(String(r.data[k] || '').slice(0, 160)) + '</span></div>';
+          }).join('') || '<div class="meta">内容和现在一样，没有改动</div>';
+          return '<div class="list-row" data-id="' + r.id + '">' +
+            '<input type="checkbox" class="chk appr-chk" data-id="' + r.id + '">' +
+            '<div class="main"><div class="title">' +
+              '<span class="tag" style="margin-right:6px;color:' + (isT ? '#7c6cff' : '#16a34a') + '">' + (isT ? '老师' : '学生') + '</span>' +
+              esc(r.user_name || ('#' + r.user_id)) +
+              '<span style="color:#8a8f9e;font-weight:400;font-size:12px;margin-left:8px">' + esc(r.chars || 0) + ' 字 · ' + esc(r.created_at || '') + '</span>' +
+              '</div>' + lines + '</div>' +
+            '<div class="ops">' +
+              '<button class="btn btn-sm" style="background:#16a34a;color:#fff" data-act="ok" data-id="' + r.id + '">通过</button>' +
+              '<button class="btn btn-danger btn-sm" data-act="no" data-id="' + r.id + '">驳回</button>' +
+            '</div></div>';
+        }).join('');
+
+        function refreshBulk() {
+          var ids = Object.keys(sel);
+          var bar = $('apprBulk');
+          if (!ids.length) { bar.className = 'bulkbar'; bar.innerHTML = ''; return; }
+          bar.className = 'bulkbar show';
+          bar.innerHTML = '<span class="n">已选 ' + ids.length + ' 条</span>' +
+            '<span class="grow"></span>' +
+            '<button class="btn btn-sm" style="background:#16a34a;color:#fff" data-b="ok">批量通过</button>' +
+            '<button class="btn btn-danger btn-sm" data-b="no">批量驳回</button>';
+          bar.querySelectorAll('[data-b]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              review(Object.keys(sel).map(Number), b.getAttribute('data-b'), function () { refreshCounts(); PANELS.approvals(); });
+            });
+          });
+        }
+        box.querySelectorAll('.appr-chk').forEach(function (c) {
+          c.addEventListener('change', function () {
+            var id = c.getAttribute('data-id');
+            if (c.checked) sel[id] = 1; else delete sel[id];
+            refreshBulk();
+          });
+        });
+        box.querySelectorAll('[data-act]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            review([parseInt(b.getAttribute('data-id'), 10)], b.getAttribute('data-act'), function () { refreshCounts(); PANELS.approvals(); });
+          });
+        });
+      });
+    };
+  })();
 
   // ---------- 控制台 ----------
   PANELS.dashboard = function () {

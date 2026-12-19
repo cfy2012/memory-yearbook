@@ -1,20 +1,20 @@
-const CACHE = 'yearbook-v14';
+const CACHE = 'yearbook-v15';
 
 // 首屏必需的静态资源（新增文件请同步加到这里）
 const PRECACHE_URLS = [
   './',
   'index.php',
   'manifest.json',
-  'assets/css/app.css?v=2.8',
+  'assets/css/app.css?v=2.9',
   'assets/lib/lucide.min.js',
   'assets/img/icon-192.png',
   'assets/img/icon-512.png',
-  'assets/js/core.js?v=2.8',
-  'assets/js/views.js?v=2.8',
-  'assets/js/social.js?v=2.8',
-  'assets/js/player.js?v=2.8',
-  'assets/js/pwa.js?v=2.8',
-  'assets/js/boot.js?v=2.8'
+  'assets/js/core.js?v=2.9',
+  'assets/js/views.js?v=2.9',
+  'assets/js/social.js?v=2.9',
+  'assets/js/player.js?v=2.9',
+  'assets/js/pwa.js?v=2.9',
+  'assets/js/boot.js?v=2.9'
 ];
 
 self.addEventListener('install', e => {

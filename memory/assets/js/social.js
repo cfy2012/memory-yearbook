@@ -579,8 +579,11 @@
             tf.forEach(function (x) { data[x[0]] = $('#pf_' + x[0]).value; });
             data.quote = $('#pf_quote').value;
             MY.api.post('update_my_profile', data).then(function (r) {
-              if (r && r.ok) { MY.toast('已保存', 'ok'); MY.closeModal(); MY.reload(); }
-              else MY.toast('请先登录老师账号');
+              if (r && r.ok) {
+                if (r.pending) MY.toast(r.message || '内容较多，已提交管理员审批', 'ok');
+                else MY.toast('已保存', 'ok');
+                MY.closeModal(); MY.reload();
+              } else MY.toast((r && r.error) || '请先登录老师账号');
             });
           });
           return;
@@ -605,8 +608,11 @@
           f.forEach(function (x) { if (x[0] !== 'name') data[x[0]] = $('#pf_' + x[0]).value; });
           data.quote = $('#pf_quote').value;
           MY.api.post('update_my_profile', data).then(function (r) {
-            if (r && r.ok) { MY.toast('已保存', 'ok'); MY.closeModal(); MY.reload(); }
-            else MY.toast('请先登录同学账号');
+            if (r && r.ok) {
+              if (r.pending) MY.toast(r.message || '内容较多，已提交管理员审批', 'ok');
+              else MY.toast('已保存', 'ok');
+              MY.closeModal(); MY.reload();
+            } else MY.toast((r && r.error) || '请先登录同学账号');
           });
         });
       });
