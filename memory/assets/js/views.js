@@ -523,27 +523,62 @@
     MY.icons(host);
   };
 
-  /* ---------------- 回忆录 ---------------- */
+  /* ---------------- 回忆录（= 班主任公众号文章时间线） ---------------- */
   MY.renderMemories = function () {
     var host = $('#v-memories');
     if (!host) return;
+    var head = '<div class="head reveal"><div class="eyebrow">Chapter 05</div><h2>回忆录</h2>' +
+      '<p>班主任在公众号里写下的班级故事，按时间排在这里。</p></div>';
+    host.innerHTML = head + '<div class="empty"><i data-lucide="clock"></i><div>正在翻回忆…</div></div>';
+    MY.icons(host);
+    fetch('gzh.php?ajax=list', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error('bad');
+        var list = d.articles || [];
+        if (!list.length) { MY.renderMemoriesFallback(host, head); return; }
+        var then = MY.pickMemory();
+        host.innerHTML = head +
+          (then ? '<div class="thennow reveal"><div class="mark">那年今日</div>' +
+            '<div class="txt">' + esc(then.title) + ' — ' + esc(then.description || '') +
+            '<small>' + esc(then.date || '') + ' · ' + esc(then.type || '日常') + '</small></div></div>' : '') +
+          '<div class="mini" style="color:var(--dim-2);margin-bottom:16px">' +
+            '共 ' + list.length + ' 篇 · 均来自班主任的公众号「' + esc(d.nick || '') + '」，点开看全文</div>' +
+          '<div class="timeline">' + list.map(function (a, i) {
+            var who = a.author || d.nick || '';
+            return '<div class="tl-item reveal" style="transition-delay:' + Math.min(i, 10) * 30 + 'ms">' +
+              '<div class="card gzh-tl" data-aid="' + esc(a.aid) + '" role="button" tabindex="0">' +
+              '<div class="tl-date">' + esc(a.publish_text || '') + '</div>' +
+              '<h3>' + esc(a.title || '') + '</h3>' +
+              (a.digest ? '<p>' + esc(a.digest) + '</p>' : '') +
+              '<div class="gzh-tl-meta">' +
+                '<span class="tag">' + esc(who) + ' 写</span>' +
+                '<span>来源：班主任公众号「' + esc(d.nick || '') + '」</span>' +
+                ((+a.images > 0) ? '<span>· ' + (+a.images) + ' 图</span>' : '') +
+              '</div></div></div>';
+          }).join('') + '</div>';
+        host.querySelectorAll('.gzh-tl').forEach(function (el) {
+          el.addEventListener('click', function () { MY.openGzh(el.getAttribute('data-aid')); });
+        });
+        MY.icons(host);
+        MY.initReveal();
+      })
+      .catch(function () { MY.renderMemoriesFallback(host, head); });
+  };
+
+  // 公众号还没搬文章时，退回原来的手动回忆录
+  MY.renderMemoriesFallback = function (host, head) {
     var list = (d().memories || []).slice().sort(function (a, b) {
       return String(b.date || '').localeCompare(String(a.date || ''));
     });
-    var then = MY.pickMemory();
-    host.innerHTML =
-      '<div class="head reveal"><div class="eyebrow">Chapter 05</div><h2>回忆录</h2>' +
-      '<p>没什么大事，都是些碎碎念。</p></div>' +
-      (then ? '<div class="thennow reveal"><div class="mark">那年今日</div>' +
-        '<div class="txt">' + esc(then.title) + ' — ' + esc(then.description || '') +
-        '<small>' + esc(then.date || '') + ' · ' + esc(then.type || '日常') + '</small></div></div>' : '') +
+    host.innerHTML = (head || '') +
       '<div class="timeline">' + (list.length ? list.map(function (m, i) {
         return '<div class="tl-item reveal" style="transition-delay:' + (i * 30) + 'ms">' +
           '<div class="card"><div class="tl-date">' + esc(m.date || '') + '</div>' +
           '<h3>' + esc(m.title || '') + '</h3><p>' + MY.parseRich(m.description || '') + '</p>' +
           (m.type ? '<span class="tag" style="margin-top:10px;display:inline-block">' + esc(m.type) + '</span>' : '') +
           '</div></div>';
-      }).join('') : '<div class="empty"><i data-lucide="clock"></i><div>时间线上还没记事儿</div></div>') + '</div>';
+      }).join('') : '<div class="empty"><i data-lucide="clock"></i><div>时间线上还没记事儿，等管理员同步班主任公众号文章</div></div>') + '</div>';
     MY.icons(host);
     MY.initReveal();
   };

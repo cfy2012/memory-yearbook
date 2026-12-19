@@ -717,6 +717,9 @@ body[data-theme="light"] .modal .box{background:#fff}
 .gzh-card .cm{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim-2);margin-top:auto;flex-wrap:wrap}
 .gzh-empty{text-align:center;padding:60px 20px;color:var(--dim);line-height:2}
 .gzh-empty .big{font-size:42px;display:block;opacity:.5;margin-bottom:10px}
+.gzh-tl{cursor:pointer}
+.gzh-tl:hover{transform:translateY(-2px)}
+.gzh-tl-meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:11.5px;color:var(--dim-2)}
 .reader{position:fixed;inset:0;background:rgba(5,5,10,.92);backdrop-filter:blur(10px);z-index:800;display:none;flex-direction:column}
 .reader.on{display:flex}
 .reader-bar{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
