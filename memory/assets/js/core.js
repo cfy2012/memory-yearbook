@@ -509,9 +509,10 @@
     var tx = MY.$('#themeBtn');
     if (tx) tx.addEventListener('click', MY.toggleTheme);
     var pr = MY.$('#printBtn');
-    if (pr) pr.addEventListener('click', function () { window.print(); });
+    function openPrint() { window.open('print.php', '_blank'); }
+    if (pr) pr.addEventListener('click', openPrint);
     var rp = MY.$('#railPrint');
-    if (rp) rp.addEventListener('click', function () { window.print(); });
+    if (rp) rp.addEventListener('click', openPrint);
     var rf = MY.$('#railProfile');
     if (rf) rf.addEventListener('click', function () { MY.profile && MY.profile.open(); });
     var sb = MY.$('#searchBtn');

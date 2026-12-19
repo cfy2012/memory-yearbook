@@ -881,7 +881,6 @@
 
   /* ---------------- 打印 ---------------- */
   MY.printBook = function () {
-    MY.go('home');
-    setTimeout(function () { window.print(); }, 300);
+    window.open('print.php', '_blank');
   };
 })();
