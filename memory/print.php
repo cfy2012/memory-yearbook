@@ -15,6 +15,8 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function qrows($pdo, $sql) { try { return $pdo->query($sql)->fetchAll(); } catch (Exception $e) { return []; } }
 
 $title   = setting('site_title', '我们的四年');
+$secList = isset($_GET['sec']) ? array_filter(array_map('trim', explode(',', (string)$_GET['sec']))) : null;
+function want($k) { global $secList; return $secList === null || in_array($k, $secList, true); }
 $classmates = qrows($pdo, 'SELECT * FROM classmates WHERE status <> 0 ORDER BY sort_order, id');
 $teachers   = qrows($pdo, 'SELECT * FROM teachers WHERE status <> 0 ORDER BY sort_order, id');
 $photos     = qrows($pdo, 'SELECT id,title,date,url FROM photos ORDER BY sort_order, id');
@@ -91,7 +93,7 @@ function abs_url($base, $u) {
   <h1><?= h($title) ?></h1>
   <div class="sub">班级纪念册 · 打印版</div>
 
-  <?php if ($messages): ?>
+  <?php if (want('messages') && $messages): ?>
   <h2>寄语</h2>
   <?php foreach ($messages as $m): ?>
     <div class="row">
@@ -104,7 +106,7 @@ function abs_url($base, $u) {
   <?php endforeach; ?>
   <?php endif; ?>
 
-  <?php if ($teachers): ?>
+  <?php if (want('teachers') && $teachers): ?>
   <h2>老师 · <?= count($teachers) ?> 位</h2>
   <div class="roster">
     <?php foreach ($teachers as $t): ?>
@@ -116,6 +118,7 @@ function abs_url($base, $u) {
   </div>
   <?php endif; ?>
 
+  <?php if (want('classmates')): ?>
   <h2>同班同学 · <?= count($classmates) ?> 人</h2>
   <div class="roster">
     <?php foreach ($classmates as $c): ?>
@@ -131,7 +134,9 @@ function abs_url($base, $u) {
     </div>
     <?php endforeach; ?>
   </div>
+  <?php endif; ?>
 
+  <?php if (want('photos')): ?>
   <h2>班级相册 · <?= count($photos) ?> 张</h2>
   <?php if ($photos): ?>
   <div class="photos">
@@ -143,7 +148,9 @@ function abs_url($base, $u) {
     <?php endforeach; ?>
   </div>
   <?php else: ?><div class="empty">还没有照片</div><?php endif; ?>
+  <?php endif; ?>
 
+  <?php if (want('gzh')): ?>
   <h2>回忆录 · 班主任公众号文章</h2>
   <?php if ($gzh): ?>
   <div class="note">共 <?= count($gzh) ?> 篇，来源：班主任公众号「<?= h($gzhNick) ?>」</div>
@@ -157,6 +164,7 @@ function abs_url($base, $u) {
     </div>
   <?php endforeach; ?>
   <?php else: ?><div class="empty">公众号还没有文章</div><?php endif; ?>
+  <?php endif; ?>
 </div>
 
 <script>

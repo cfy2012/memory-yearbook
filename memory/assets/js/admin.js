@@ -2093,62 +2093,30 @@
     var host = $('panel-pdf');
     if (!host.dataset.ready) {
       host.innerHTML = '<div class="admin-header"><div><h1>导出纪念册</h1>' +
-        '<div class="sub">排版后可直接打印或另存为 PDF</div></div>' +
-        '<div class="actions"><button class="btn btn-primary" id="pdfGo">🖨 生成并打印</button></div></div>' +
-        '<div class="modal-tip">会按下面勾选的内容生成一份可打印页面，' +
-        '在打印对话框里选「另存为 PDF」即可得到文件。</div>' +
-        '<div class="glass-card" style="padding:16px" id="pdfOpts"></div>' +
-        '<div id="pdfPreview"></div>';
+        '<div class="sub">打开独立白底打印页，可直接打印或另存为 PDF</div></div>' +
+        '<div class="actions"><button class="btn btn-primary" id="pdfGo">🖨 打开发打印页</button></div></div>' +
+        '<div class="modal-tip">勾选要收进打印版的内容，点按钮会在新标签页打开白底排版页，' +
+        '等图片加载完自动弹出打印对话框，选「另存为 PDF」即可得到文件。</div>' +
+        '<div class="glass-card" style="padding:16px" id="pdfOpts"></div>';
       host.dataset.ready = '1';
 
-      $('pdfOpts').innerHTML = ['classmates', 'memories', 'messages', 'photos', 'guestbook', 'capsules']
-        .map(function (t) {
-          return '<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:13px">' +
-            '<input type="checkbox" class="pdfc" value="' + t + '" checked>' +
-            esc(TABLES[t].label) + '</label>';
-        }).join('');
+      $('pdfOpts').innerHTML = [
+        ['messages', '寄语'], ['teachers', '老师'], ['classmates', '同班同学'],
+        ['photos', '班级相册（照片）'], ['gzh', '回忆录（班主任公众号文章）']
+      ].map(function (o) {
+        return '<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:13px">' +
+          '<input type="checkbox" class="pdfc" value="' + o[0] + '" checked>' +
+          esc(o[1]) + '</label>';
+      }).join('');
 
       $('pdfGo').addEventListener('click', function () {
         var picked = Array.prototype.slice.call(document.querySelectorAll('.pdfc:checked'))
           .map(function (c) { return c.value; });
         if (!picked.length) return toast('至少选一项', true);
-        buildPrint(picked);
+        window.open('print.php?sec=' + encodeURIComponent(picked.join(',')), '_blank');
       });
     }
   };
-
-  function buildPrint(tables) {
-    toast('正在生成...');
-    var got = {}, pending = tables.length;
-    tables.forEach(function (t) {
-      api('list', { table: t, page: 1, size: 200, sort: 'id', dir: 'asc' }, function (res) {
-        got[t] = (res && res.rows) || [];
-        if (--pending === 0) renderPrint(got, tables);
-      });
-    });
-  }
-
-  function renderPrint(got, tables) {
-    var h = '<div class="print-only"><h1 style="font-size:22px;margin:0 0 6px">同学纪念册</h1>' +
-      '<div style="font-size:12px;color:#666;margin-bottom:18px">生成于 ' +
-      new Date().toLocaleString('zh-CN') + '</div>';
-    tables.forEach(function (t) {
-      var rows = got[t] || [];
-      if (!rows.length) return;
-      h += '<h2 style="font-size:17px;margin:18px 0 8px;border-bottom:2px solid #333;padding-bottom:4px">' +
-        esc(TABLES[t].label) + '（' + rows.length + '）</h2>';
-      h += rows.map(function (r) {
-        return '<div style="padding:7px 0;border-bottom:1px solid #ddd;font-size:13px">' +
-          '<b>' + esc(TABLES[t].title(r)) + '</b> ' + esc(TABLES[t].meta(r)) + '</div>';
-      }).join('');
-    });
-    h += '</div>';
-
-    var box = $('pdfPreview');
-    box.innerHTML = h;
-    toast('已生成，正在打开打印对话框');
-    setTimeout(function () { window.print(); }, 400);
-  }
 
   // ---------- 设置 ----------
   PANELS.settings = function () {
