@@ -339,7 +339,7 @@ body[data-theme="light"] .topbar{background:linear-gradient(to bottom,rgba(250,2
 
 /* ---------- 7. 相册 ---------- */
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
-.gallery{columns:3;column-gap:14px}
+.gallery{columns:260px;column-gap:14px}
 .gallery .ph{
   break-inside:avoid;margin-bottom:14px;border-radius:var(--radius-sm);overflow:hidden;
   position:relative;cursor:zoom-in;background:var(--surface);border:1px solid var(--line);
@@ -707,11 +707,13 @@ body[data-theme="light"] .modal .box{background:#fff}
 .guess-done p{color:var(--dim);margin-bottom:22px;font-family:var(--serif);font-size:15px}
 
 /* ---------- 16. 响应式 ---------- */
+@media(min-width:1700px){
+  .main{max-width:1960px}
+}
 @media(max-width:1180px){
   .dash{grid-template-columns:repeat(2,minmax(0,1fr))}
   .lobby-grid{grid-template-columns:minmax(0,1fr)}
   .split{grid-template-columns:1fr}
-  .gallery{columns:2}
   .stats{grid-template-columns:repeat(2,1fr)}
   .stats-body{grid-template-columns:1fr}
 }
@@ -726,7 +728,6 @@ body[data-theme="light"] .modal .box{background:#fff}
   .top-meta .hide-sm{display:none}
   .hero{padding:26px 0 22px}
   .hero h1{font-size:clamp(38px,11vw,60px)}
-  .gallery{columns:1}
   .roster{grid-template-columns:repeat(2,1fr)}
   .quick{grid-template-columns:1fr 1fr}
   .chat-card{height:calc(100vh - var(--top) - 110px)}
