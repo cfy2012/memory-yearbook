@@ -674,23 +674,37 @@
     var host = $('#pane-guess');
     if (!host) return;
     var people = (d().classmates || []).filter(function (c) { return c.name; });
-    if (people.length < 4) {
-      host.innerHTML = '<div class="empty"><i data-lucide="users"></i><div>同学录里人还不够，凑满 4 个才能出题</div></div>';
+    // 只用「同学录里填了资料」的人出题，没填资料的只有名字，出题会变成“这个人就在这个班里”这种废话
+    function clueList(c) {
+      var arr = [];
+      if (c.role) arr.push('在班里是' + c.role);
+      if (c.zodiac) arr.push('星座是' + c.zodiac);
+      if (c.motto) arr.push('常说「' + c.motto + '」');
+      if (c.location) arr.push('现在在' + c.location);
+      if (c.hometown) arr.push('老家在' + c.hometown);
+      if (c.dream) arr.push('梦想是' + c.dream);
+      if (c.food) arr.push('最爱吃' + c.food);
+      if (c.song) arr.push('喜欢听「' + c.song + '」');
+      return arr.map(function (s) { return s.length > 34 ? s.slice(0, 34) + '…' : s; });
+    }
+    var pool = people.map(function (c) { return { c: c, clues: clueList(c) }; })
+      .filter(function (x) { return x.clues.length > 0; });
+    if (pool.length < 4) {
+      host.innerHTML = '<div class="empty"><i data-lucide="users"></i>' +
+        '<div>同学录里填了资料的人还不够（至少要 4 位同学补充星座 / 座右铭 / 职务等）<br>' +
+        '点左下角「我的资料」去补一补，就能开始猜同学了</div></div>';
       MY.icons(host);
       return;
     }
     if (!MY._guess || MY._guess.n !== people.length) {
-      var qs = people.slice().sort(function () { return Math.random() - .5; }).slice(0, 8).map(function (c) {
-        var others = people.filter(function (x) { return x.name !== c.name; })
-          .sort(function () { return Math.random() - .5; }).slice(0, 3).map(function (x) { return x.name; });
+      var qs = pool.slice().sort(function () { return Math.random() - .5; }).slice(0, 8).map(function (x) {
+        var c = x.c;
+        var others = people.filter(function (y) { return y.name !== c.name; })
+          .sort(function () { return Math.random() - .5; }).slice(0, 3).map(function (y) { return y.name; });
         var opts = others.concat([c.name]).sort(function () { return Math.random() - .5; });
-        var clues = [];
-        if (c.role) clues.push('是' + c.role);
-        if (c.zodiac) clues.push(c.zodiac);
-        if (c.motto) clues.push('常说「' + c.motto + '」');
-        if (c.location) clues.push('现在在' + c.location);
-        if (!clues.length) clues.push('就在这个班里');
-        return { name: c.name, clue: clues.slice(0, 3).join('，'), opts: opts, picked: '' };
+        // 随机抽 1-2 条线索，不按固定顺序，增加区分度
+        var clues = x.clues.slice().sort(function () { return Math.random() - .5; }).slice(0, x.clues.length > 1 ? 2 : 1);
+        return { name: c.name, clue: clues.join('，'), opts: opts, picked: '' };
       });
       MY._guess = { qs: qs, i: 0, score: 0, n: people.length };
     }
