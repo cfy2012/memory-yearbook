@@ -429,6 +429,82 @@
     );
   };
 
+  /* ---------------- 班级公众号（嵌在纪念册里） ---------------- */
+  MY.renderGzh = function () {
+    var host = $('#v-gzh');
+    if (!host) return;
+    var headHtml = '<div class="head reveal"><div class="eyebrow">Chapter 09</div><h2>班级公众号</h2>' +
+      '<p>老师公众号里的文章，直接搬进纪念册里看。</p></div>';
+    host.innerHTML = headHtml + '<div class="gzh-empty">正在加载文章…</div>';
+    fetch('gzh.php?ajax=list', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error('bad');
+        var list = d.articles || [];
+        if (!list.length) {
+          host.innerHTML = headHtml + '<div class="gzh-empty"><span class="big">📰</span>还没有搬过来文章。<br>管理员打开「班级公众号」独立页（gzh.php）可以同步老师的文章。</div>';
+          return;
+        }
+        host.innerHTML = headHtml +
+          '<div class="gzh-grid">' + list.map(function (a) {
+            return '<div class="card hover gzh-card" data-aid="' + esc(a.aid) + '">' +
+              (a.cover ? '<img class="thumb" src="' + esc(a.cover) + '" alt="" loading="lazy">' : '<div class="thumb empty">📄</div>') +
+              '<div class="cbody"><h3>' + esc(a.title) + '</h3>' +
+              (a.digest ? '<div class="dg">' + esc(a.digest) + '</div>' : '') +
+              '<div class="cm"><span class="tag">' + esc(a.author || d.nick || '') + '</span>' +
+              '<span>' + esc(a.publish_text || '') + '</span>' +
+              ((+a.images > 0) ? '<span>· ' + (+a.images) + ' 图</span>' : '') +
+              '</div></div></div>';
+          }).join('') + '</div>';
+        host.querySelectorAll('.gzh-card').forEach(function (c) {
+          c.addEventListener('click', function () { MY.openGzh(c.getAttribute('data-aid')); });
+        });
+      })
+      .catch(function () {
+        host.innerHTML = headHtml + '<div class="gzh-empty">文章加载失败，<a href="gzh.php" style="color:var(--brand-2)">点这里打开公众号页</a></div>';
+      });
+  };
+
+  MY.openGzh = function (aid) {
+    var rd = $('#gzhReader');
+    if (!rd) {
+      rd = document.createElement('div');
+      rd.className = 'reader';
+      rd.id = 'gzhReader';
+      rd.innerHTML = '<div class="reader-bar">' +
+        '<button class="btn sm ghost" id="gzhReaderBack">‹ 返回</button>' +
+        '<div class="rt" id="gzhReaderTitle"></div></div>' +
+        '<div class="reader-scroll" id="gzhReaderScroll"></div>';
+      document.body.appendChild(rd);
+      $('#gzhReaderBack').addEventListener('click', MY.closeGzh);
+    }
+    var sc = $('#gzhReaderScroll');
+    $('#gzhReaderTitle').textContent = '加载中…';
+    sc.innerHTML = '<div class="gzh-empty" style="color:#c8ccda">正在打开文章…</div>';
+    rd.classList.add('on');
+    document.body.style.overflow = 'hidden';
+    fetch('gzh.php?ajax=detail&aid=' + encodeURIComponent(aid), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) { MY.toast && MY.toast(d && d.error || '打不开', 'bad'); MY.closeGzh(); return; }
+        var a = d.article;
+        $('#gzhReaderTitle').textContent = a.title || '';
+        sc.innerHTML = '<div class="paper">' +
+          '<h1>' + esc(a.title) + '</h1>' +
+          '<div class="meta"><span>' + esc(a.author || '') + '</span><span>' + esc(a.publish_text || '') + '</span></div>' +
+          '<div class="gzh-content">' + (a.content || '<p style="color:#8a90a2">正文没抓到</p>') + '</div>' +
+          '<div class="src"><span>来源：' + esc(a.author || '') + ' 公众号</span>' +
+          '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">看原文 ↗</a></div></div>';
+        sc.scrollTop = 0;
+      })
+      .catch(function () { $('#gzhReaderTitle').textContent = '加载失败'; });
+  };
+  MY.closeGzh = function () {
+    var rd = $('#gzhReader');
+    if (rd) rd.classList.remove('on');
+    document.body.style.overflow = '';
+  };
+
   /* ---------------- 寄语 ---------------- */
   MY.renderQuotes = function () {
     var host = $('#v-quotes');

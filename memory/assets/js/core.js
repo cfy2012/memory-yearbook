@@ -129,7 +129,7 @@
   };
 
   /* ---------------- 路由 ---------------- */
-  var VIEWS = ['home', 'gallery', 'roster', 'quotes', 'memories', 'stats', 'interact', 'chat'];
+  var VIEWS = ['home', 'gallery', 'roster', 'quotes', 'memories', 'stats', 'interact', 'chat', 'gzh'];
   MY.go = function (v, silent) {
     if (VIEWS.indexOf(v) < 0) v = 'home';
     MY.state.view = v;
@@ -141,6 +141,7 @@
     if (v === 'chat') MY.chat && MY.chat.start();
     else MY.chat && MY.chat.stop();
     if (v === 'stats') MY.animateStats();
+    if (v === 'gzh') MY.renderGzh && MY.renderGzh();
     if (v === 'memories') MY.renderMemories && MY.renderMemories();
     var main = MY.$('.main');
     if (main) main.scrollTop = 0;
@@ -157,7 +158,8 @@
       ['memories', 'clock', '回忆录', '05'],
       ['stats', 'bar-chart-3', '账单', '06'],
       ['interact', 'messages-square', '互动', '07'],
-      ['chat', 'message-circle', '聊天室', '08']
+      ['chat', 'message-circle', '聊天室', '08'],
+      ['gzh', 'newspaper', '公众号', '09']
     ];
     var rail = MY.$('#rail');
     if (rail) {
@@ -168,7 +170,6 @@
             '<i data-lucide="' + n[1] + '"></i><span>' + n[2] + '</span></a>';
         }).join('') +
         '<div class="rail-foot">' +
-        '<a class="rail-item" href="gzh.php"><span class="no">·</span><i data-lucide="newspaper"></i><span>班级公众号</span></a>' +
         '<a class="rail-item" id="railProfile"><span class="no">·</span><i data-lucide="user"></i><span>我的资料</span></a>' +
         '<a class="rail-item" id="railPrint"><span class="no">·</span><i data-lucide="printer"></i><span>打印纪念册</span></a>' +
         '</div>';

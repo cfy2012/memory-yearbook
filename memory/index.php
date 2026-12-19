@@ -24,7 +24,7 @@ $gradDate  = setting('graduation_date', '2027-04-01 09:00:00');
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 <meta name="application-name" content="纪念册">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="assets/css/app.css?v=2.6">
+<link rel="stylesheet" href="assets/css/app.css?v=2.7">
 </head>
 <body>
 
@@ -58,7 +58,7 @@ $gradDate  = setting('graduation_date', '2027-04-01 09:00:00');
   <div class="top-meta">
     <span class="live hide-sm"><i></i><span id="onlineCount">1</span> 人在线</span>
     <button class="icon-btn" id="searchBtn" title="搜索（Ctrl+K）"><i data-lucide="search"></i></button>
-    <a class="icon-btn" href="gzh.php" title="班级公众号"><i data-lucide="newspaper"></i></a>
+    <a class="icon-btn" href="gzh.php" data-view="gzh" title="班级公众号"><i data-lucide="newspaper"></i></a>
     <button class="icon-btn" id="shareBtn" title="分享这本册子"><i data-lucide="share-2"></i></button>
     <button class="icon-btn" id="installBtn" title="装到桌面"><i data-lucide="download"></i></button>
     <button class="icon-btn" id="themeBtn" title="切换主题"><i data-lucide="sun"></i></button>
@@ -79,6 +79,7 @@ $gradDate  = setting('graduation_date', '2027-04-01 09:00:00');
   <section class="view" id="v-stats"></section>
   <section class="view" id="v-interact"></section>
   <section class="view" id="v-chat"></section>
+  <section class="view" id="v-gzh"></section>
 </main>
 
 <!-- 移动端底栏 -->
@@ -133,12 +134,12 @@ window.MEMORY_BOOT = {
   graduation_date: <?= json_encode($gradDate, JSON_UNESCAPED_UNICODE) ?>
 };
 </script>
-<script src="assets/js/core.js?v=2.6"></script>
-<script src="assets/js/views.js?v=2.6"></script>
-<script src="assets/js/social.js?v=2.6"></script>
-<script src="assets/js/player.js?v=2.6"></script>
-<script src="assets/js/pwa.js?v=2.6"></script>
-<script src="assets/js/boot.js?v=2.6"></script>
+<script src="assets/js/core.js?v=2.7"></script>
+<script src="assets/js/views.js?v=2.7"></script>
+<script src="assets/js/social.js?v=2.7"></script>
+<script src="assets/js/player.js?v=2.7"></script>
+<script src="assets/js/pwa.js?v=2.7"></script>
+<script src="assets/js/boot.js?v=2.7"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
