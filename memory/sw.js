@@ -1,20 +1,20 @@
-const CACHE = 'yearbook-v8';
+const CACHE = 'yearbook-v9';
 
 // 首屏必需的静态资源（新增文件请同步加到这里）
 const PRECACHE_URLS = [
   './',
   'index.php',
   'manifest.json',
-  'assets/css/app.css?v=2.2',
+  'assets/css/app.css?v=2.3',
   'assets/lib/lucide.min.js',
   'assets/img/icon-192.png',
   'assets/img/icon-512.png',
-  'assets/js/core.js?v=2.2',
-  'assets/js/views.js?v=2.2',
-  'assets/js/social.js?v=2.2',
-  'assets/js/player.js?v=2.2',
-  'assets/js/pwa.js?v=2.2',
-  'assets/js/boot.js?v=2.2'
+  'assets/js/core.js?v=2.3',
+  'assets/js/views.js?v=2.3',
+  'assets/js/social.js?v=2.3',
+  'assets/js/player.js?v=2.3',
+  'assets/js/pwa.js?v=2.3',
+  'assets/js/boot.js?v=2.3'
 ];
 
 self.addEventListener('install', e => {
@@ -35,8 +35,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
-  // 接口永远不走缓存
-  if (url.pathname.includes('api.php')) return;
+  // 接口永远不走缓存；公众号页面（含 AJAX）实时取，避免新文章被旧页面盖住
+  if (url.pathname.includes('api.php') || url.pathname.includes('gzh.php')) return;
 
   const staticPatterns = ['/assets/', '/music/', 'manifest.json'];
   const isStatic = staticPatterns.some(p => url.pathname.includes(p)) ||

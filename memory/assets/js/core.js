@@ -167,6 +167,7 @@
             '<i data-lucide="' + n[1] + '"></i><span>' + n[2] + '</span></a>';
         }).join('') +
         '<div class="rail-foot">' +
+        '<a class="rail-item" href="gzh.php"><span class="no">·</span><i data-lucide="newspaper"></i><span>班级公众号</span></a>' +
         '<a class="rail-item" id="railProfile"><span class="no">·</span><i data-lucide="user"></i><span>我的资料</span></a>' +
         '<a class="rail-item" id="railPrint"><span class="no">·</span><i data-lucide="printer"></i><span>打印纪念册</span></a>' +
         '</div>';

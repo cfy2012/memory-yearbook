@@ -1,6 +1,6 @@
 # 我们的四年 · 班级纪念册
 
-**下载手机版**：[memory-yearbook-1.0.0.apk](https://github.com/cfy2012/memory-yearbook/releases/download/v1.0.0/memory-yearbook-1.0.0.apk) · [所有版本](https://github.com/cfy2012/memory-yearbook/releases)
+**下载手机版**：[memory-yearbook-1.0.1.apk](https://github.com/cfy2012/memory-yearbook/releases/download/v1.0.1/memory-yearbook-1.0.1.apk) · [所有版本](https://github.com/cfy2012/memory-yearbook/releases)
 
 ---
 
@@ -16,7 +16,7 @@
 
 1. 手机浏览器打开上面那个 apk 链接，下载。
 2. 允许「安装未知来源应用」，装完桌面出现「纪念册」。
-3. 第一次打开填纪念册网址，之后直接进。
+3. 打开就直接进站（网址已经内置 `http://ser270472228666.ahostxg.idc001.site/memory/`）；想换网址点右上角 `⋮` →「改网址」。
 
 也可以不装 apk：手机 Chrome 打开网站 →「添加到主屏幕」，效果差不多。
 

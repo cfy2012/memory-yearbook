@@ -11,12 +11,12 @@ android {
         applicationId = "com.memory.yearbook"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         // 预置网址：留空 = 第一次打开让用户自己填。
         // 想直接进站就填成 "https://你的域名/memory/index.php"
-        buildConfigField("String", "DEFAULT_URL", "\"\"")
+        buildConfigField("String", "DEFAULT_URL", "\"http://ser270472228666.ahostxg.idc001.site/memory/\"")
     }
 
     buildFeatures {
