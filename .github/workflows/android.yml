@@ -1,5 +1,8 @@
 name: Build APK
 
+permissions:
+  contents: write   # 发 Release 需要写权限
+
 on:
   push:
     branches: [main, master]
