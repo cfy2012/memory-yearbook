@@ -103,7 +103,7 @@ $cronUrl  = str_replace('//gzh_cron', '/gzh_cron', $cronUrl);
 <title><?= htmlspecialchars($nick, ENT_QUOTES, 'UTF-8') ?> · 纪念册</title>
 <meta name="theme-color" content="#07070e">
 <link rel="icon" href="assets/img/icon-192.png">
-<link rel="stylesheet" href="assets/css/app.css?v=2.12">
+<link rel="stylesheet" href="assets/css/app.css?v=2.13">
 <style>
   body{min-height:100vh}
   .gzh-wrap{max-width:1080px;margin:0 auto;padding:34px 20px 80px}
