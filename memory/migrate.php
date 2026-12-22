@@ -14,7 +14,7 @@
 require_once __DIR__ . '/config.php';
 
 // 改动结构时把这个版本号 +1，部署后首次访问即自动升级
-define('SCHEMA_VER', '9');
+define('SCHEMA_VER', '10');
 
 // ============ 探测工具 ============
 
@@ -293,6 +293,7 @@ function mig_columns() {
         ['capsules', 'parent_id', "ALTER TABLE `capsules` ADD `parent_id` INT DEFAULT 0 COMMENT '嵌套回复'"],
         ['photos', 'uploader', "ALTER TABLE `photos` ADD `uploader` VARCHAR(50) DEFAULT '' COMMENT '上传者昵称'"],
         ['photos', 'approved', "ALTER TABLE `photos` ADD `approved` TINYINT DEFAULT 1 COMMENT '1=显示 0=待审'"],
+        ['gzh_images', 'remote', "ALTER TABLE `gzh_images` ADD `remote` VARCHAR(500) DEFAULT NULL COMMENT 'GitHub 外链，非空时优先读外链'"],
     ];
 }
 
