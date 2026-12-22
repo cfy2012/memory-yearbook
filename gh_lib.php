@@ -30,6 +30,7 @@ function gh_config() {
         'owner'  => preg_replace('/[^A-Za-z0-9_.\-]/', '', gh_setting('gh_owner', 'cfy2012')) ?: 'cfy2012',
         'repo'   => preg_replace('/[^A-Za-z0-9_.\-]/', '', gh_setting('gh_repo', 'memory-yearbook-photos')) ?: 'memory-yearbook-photos',
         'music_repo' => preg_replace('/[^A-Za-z0-9_.\-]/', '', gh_setting('gh_music_repo', 'memory-yearbook-music')) ?: 'memory-yearbook-music',
+        'gzh_repo'   => preg_replace('/[^A-Za-z0-9_.\-]/', '', gh_setting('gh_gzh_repo', 'memory-yearbook-gzh-images')) ?: 'memory-yearbook-gzh-images',
         'branch' => preg_replace('/[^A-Za-z0-9_.\-\/]/', '', gh_setting('gh_branch', 'main')) ?: 'main',
     ];
 }
@@ -188,6 +189,54 @@ function gh_upload_music($bytes, $ext, $baseName = '') {
         if ($code === 401) return [false, '', 'GitHub Token 无效'];
         if ($code === 403) return [false, '', 'GitHub 拒绝写入（Token 没有音乐仓库权限或限流）'];
         if ($code === 404) return [false, '', '音乐仓库 ' . $c['owner'] . '/' . $repo . ' 不存在或 Token 无权限'];
+        $j = json_decode($body, true);
+        $lastErr = 'HTTP ' . $code . (isset($j['message']) ? '：' . $j['message'] : '') . ($errmsg ? ' / ' . $errmsg : '');
+        if ($code === 409 || $code === 422 || $code === 0 || $errno) { usleep(800000 * $try); continue; }
+        break;
+    }
+    return [false, '', $lastErr ?: 'GitHub 上传失败'];
+}
+
+/**
+ * 公众号文章图片迁移到独立仓库 memory-yearbook-gzh-images（按 aid/name 存）
+ * 成功返回 jsDelivr 地址
+ */
+function gh_upload_gzh_image($aid, $name, $bytes) {
+    $c = gh_config();
+    if ($c['pat'] === '') return [false, '', '未配置 GitHub Token'];
+    if (!preg_match('/^[a-f0-9]{8,16}$/', $aid) || !preg_match('/^(cover|img_\d+)\.(jpg|jpeg|png|gif|webp)$/', $name)) {
+        return [false, '', '文件名不合法'];
+    }
+    $repo = $c['gzh_repo'];
+    $path = $aid . '/' . $name;
+    $url  = 'https://api.github.com/repos/' . rawurlencode($c['owner']) . '/' . rawurlencode($repo) . '/contents/' . rawurlencode($aid) . '/' . rawurlencode($name);
+    $h = [
+        'Authorization: Bearer ' . $c['pat'],
+        'Accept: application/vnd.github+json',
+        'X-GitHub-Api-Version: 2022-11-28',
+        'Content-Type: application/json',
+    ];
+    // 文件已存在时 Contents API 要带 sha 才能覆盖
+    $sha = null;
+    list($gc, $gb) = gh_http('GET', $url . '?ref=' . rawurlencode($c['branch']), $h, null, 15);
+    if ($gc === 200) { $j = json_decode($gb, true); $sha = $j['sha'] ?? null; }
+    $payloadArr = [
+        'message' => 'gzh: 迁移公众号图片 ' . $path,
+        'content' => base64_encode($bytes),
+        'branch'  => $c['branch'],
+    ];
+    if ($sha) $payloadArr['sha'] = $sha;
+    $payload = json_encode($payloadArr, JSON_UNESCAPED_UNICODE);
+
+    $lastErr = '';
+    for ($try = 1; $try <= 3; $try++) {
+        list($code, $body, $errno, $errmsg) = gh_http('PUT', $url, $h, $payload, 45);
+        if ($code === 201 || $code === 200) {
+            return [true, 'https://gcore.jsdelivr.net/gh/' . $c['owner'] . '/' . $repo . '@' . $c['branch'] . '/' . $aid . '/' . $name, ''];
+        }
+        if ($code === 401) return [false, '', 'GitHub Token 无效'];
+        if ($code === 403) return [false, '', 'GitHub 拒绝写入（Token 没有公众号图片仓库权限或限流）'];
+        if ($code === 404) return [false, '', '仓库 ' . $c['owner'] . '/' . $repo . ' 不存在或 Token 无权限'];
         $j = json_decode($body, true);
         $lastErr = 'HTTP ' . $code . (isset($j['message']) ? '：' . $j['message'] : '') . ($errmsg ? ' / ' . $errmsg : '');
         if ($code === 409 || $code === 422 || $code === 0 || $errno) { usleep(800000 * $try); continue; }
