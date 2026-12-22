@@ -9,6 +9,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/migrate.php';
+require_once __DIR__ . '/gh_lib.php';
 
 // 每次请求先确保表结构是最新的（版本一致时仅一次查询，几乎零开销）
 run_migration();
@@ -1122,6 +1123,45 @@ switch ($action) {
     $checks[] = ['数据总行数', (string)$total, $total > 5000 ? 'warn' : 'ok'];
     $checks[] = ['回收站占用', (int)$pdo->query('SELECT COUNT(*) FROM `recycle`')->fetchColumn() . ' 条', 'ok'];
 
+    // 空间占用（主机面板配额：Web 100MB / 数据库 100MB）
+    $fmt = function ($bytes) {
+        if ($bytes >= 1048576) return round($bytes / 1048576, 2) . ' MB';
+        if ($bytes >= 1024) return round($bytes / 1024, 1) . ' KB';
+        return (int)$bytes . ' B';
+    };
+    $dbBytes = 0;
+    try {
+        $dbBytes = (int)$pdo->query('SELECT COALESCE(SUM(data_length + index_length),0) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
+    } catch (Exception $e) {}
+    $dbPct = $dbBytes / 104857600 * 100;
+    $checks[] = ['数据库占用（上限 100MB）', $fmt($dbBytes) . '（' . round($dbPct, 1) . '%）', $dbPct >= 90 ? 'bad' : ($dbPct >= 75 ? 'warn' : 'ok')];
+
+    $dirSize = function ($dir) use (&$dirSize) {
+        $sum = 0;
+        if (!is_dir($dir)) return 0;
+        $it = @scandir($dir);
+        if (!$it) return 0;
+        foreach ($it as $f) {
+            if ($f === '.' || $f === '..') continue;
+            $p = $dir . '/' . $f;
+            if (is_dir($p)) $sum += $dirSize($p); else $sum += (int)@filesize($p);
+        }
+        return $sum;
+    };
+    $upBytes = $dirSize(__DIR__ . '/uploads');
+    $muBytes = $dirSize(__DIR__ . '/music');
+    $checks[] = ['上传照片目录 uploads/', $fmt($upBytes), $upBytes > 80 * 1048576 ? 'warn' : 'ok'];
+    $checks[] = ['背景音乐目录 music/', $fmt($muBytes), $muBytes > 80 * 1048576 ? 'warn' : 'ok'];
+    $webBytes = $upBytes + $muBytes + $dirSize(__DIR__ . '/assets') + $dirSize(__DIR__ . '/preview');
+    $webPct = $webBytes / 104857600 * 100;
+    $checks[] = ['网站文件合计（上传+音乐+资源）', $fmt($webBytes) . '（' . round($webPct, 1) . '%）', $webPct >= 85 ? 'bad' : ($webPct >= 70 ? 'warn' : 'ok')];
+
+    // GitHub 自动上传状态（不暴露 Token 内容）
+    if (function_exists('gh_config')) {
+        $gc = gh_config();
+        $checks[] = ['GitHub 自动上传', $gc['pat'] !== '' ? '已配置（照片→' . $gc['repo'] . '，音乐→' . $gc['music_repo'] . '，公众号图→' . $gc['gzh_repo'] . '）' : '未配置（照片/音乐无法上传）', $gc['pat'] !== '' ? 'ok' : 'warn'];
+    }
+
     json_out(['ok' => true, 'checks' => $checks, 'time' => date('Y-m-d H:i:s')]);
     break;
 
@@ -1403,18 +1443,20 @@ switch ($action) {
     $ext = $mimeMap[$info[2]] ?? '';
     if ($ext === '') json_out(['ok' => false, 'error' => '只支持 jpg / png / gif / webp']);
 
-    $dir = __DIR__ . '/uploads';
-    if (!is_dir($dir)) @mkdir($dir, 0755, true);
-    if (!is_writable($dir)) json_out(['ok' => false, 'error' => 'uploads 目录不可写，请把权限设为 755']);
-    $name = 'p' . date('Ymd_His') . '_' . substr(md5(uniqid('', true)), 0, 8) . '.' . $ext;
-    if (!move_uploaded_file($f['tmp_name'], $dir . '/' . $name)) json_out(['ok' => false, 'error' => '保存失败']);
+    // 只传 GitHub：未配置或上传失败直接报错，不再存本机 uploads/
+    if (!gh_ready()) json_out(['ok' => false, 'error' => '管理员还没配置 GitHub 自动上传，请先去 photo_enc.php 填 Token']);
+    $plain = @file_get_contents($f['tmp_name']);
+    if ($plain === false || $plain === '') json_out(['ok' => false, 'error' => '读不到上传文件']);
+    list($gok, $url, $gerr) = gh_upload_photo($plain, $ext, setting('enc_key', ''));
+    if (!$gok) json_out(['ok' => false, 'error' => 'GitHub 上传失败：' . $gerr]);
+    $stored = 'github';
+    $ghError = '';
 
     $title = clean($POST['title'] ?? '班级照片');
     if ($title === '') $title = '班级照片';
     $date = clean($POST['date'] ?? date('Y-m-d'));
     if (!preg_match('/^\d{4}(-\d{2}-\d{2})?$/', $date)) $date = date('Y-m-d');
     $uploader = clean($POST['uploader'] ?? '');
-    $url = 'uploads/' . $name;
 
     try {
         $sort = (int)getDB()->query('SELECT COALESCE(MAX(sort_order),0)+1 FROM photos')->fetchColumn();
@@ -1428,7 +1470,7 @@ switch ($action) {
         }
     }
     push_notice('photo', '有新照片上传：' . mb_substr($title, 0, 20));
-    json_out(['ok' => true, 'url' => $url]);
+    json_out(['ok' => true, 'url' => $url, 'storage' => $stored, 'gh_error' => $ghError]);
     break;
 
   case 'photo_like':
@@ -1681,12 +1723,15 @@ switch ($action) {
     if (!in_array($ext, ['mp3', 'ogg', 'wav', 'm4a'])) json_out(['ok' => false, 'error' => '只支持 mp3/ogg/wav/m4a']);
     if ($f['size'] > 20 * 1024 * 1024) json_out(['ok' => false, 'error' => '文件不能超过 20MB']);
 
-    $musicDir = __DIR__ . '/music';
-    if (!is_dir($musicDir)) @mkdir($musicDir, 0755, true);
-    $safeName = preg_replace('/[^a-zA-Z0-9_\-\u4e00-\u9fa5]/u', '', pathinfo($f['name'], PATHINFO_FILENAME));
-    $filename = ($safeName ?: 'bgm_' . time()) . '_' . substr(md5(uniqid('', true)), 0, 6) . '.' . $ext;
-    $target = $musicDir . '/' . $filename;
-    if (!move_uploaded_file($f['tmp_name'], $target)) json_out(['ok' => false, 'error' => '保存失败']);
+    // 只传 GitHub 音乐仓库：未配置或失败直接报错，不再存本机 music/
+    if (!gh_ready()) json_out(['ok' => false, 'error' => '管理员还没配置 GitHub 自动上传，请先去 photo_enc.php 填 Token']);
+    $bytes = @file_get_contents($f['tmp_name']);
+    if ($bytes === false || $bytes === '') json_out(['ok' => false, 'error' => '读不到上传文件']);
+    $safeName = preg_replace('/[^a-zA-Z0-9_\-]/', '', pathinfo($f['name'], PATHINFO_FILENAME));
+    list($gok, $filename, $gerr) = gh_upload_music($bytes, $ext, $safeName);
+    if (!$gok) json_out(['ok' => false, 'error' => 'GitHub 上传失败：' . $gerr]);
+    $stored = 'github';
+    $ghError = '';
 
     $title = clean($POST['title'] ?? pathinfo($f['name'], PATHINFO_FILENAME));
     $start = (int)($POST['start_hour'] ?? 6);
@@ -1697,7 +1742,7 @@ switch ($action) {
 
     $st = getDB()->prepare('INSERT INTO music_bgm (title, filename, start_hour, end_hour, time_label, is_default, sort_order) VALUES (?,?,?,?,?,?,?)');
     $st->execute([$title, $filename, max(0, min(23, $start)), max(0, min(23, $end)), $label, $isDef, $sort]);
-    json_out(['ok' => true, 'id' => getDB()->lastInsertId(), 'filename' => $filename]);
+    json_out(['ok' => true, 'id' => getDB()->lastInsertId(), 'filename' => $filename, 'storage' => $stored, 'gh_error' => $ghError]);
     break;
 
   case 'bgm_update':
@@ -1723,8 +1768,10 @@ switch ($action) {
     $st->execute([$id]);
     $row = $st->fetch();
     if ($row) {
-        $file = __DIR__ . '/music/' . basename($row['filename']);
-        if (file_exists($file)) @unlink($file);
+        if (strpos((string)$row['filename'], 'http') !== 0) {
+            $file = __DIR__ . '/music/' . basename($row['filename']);
+            if (file_exists($file)) @unlink($file);
+        }
         getDB()->prepare('DELETE FROM music_bgm WHERE id=?')->execute([$id]);
         admin_log('删除BGM', 'music_bgm', $row['filename']);
     }
@@ -1749,7 +1796,8 @@ switch ($action) {
         $row = $st->fetch();
     }
     if (!$row) json_out(null);
-    $row['url'] = 'music/' . $row['filename'];
+    $fn = (string)$row['filename'];
+    $row['url'] = (strpos($fn, 'http') === 0) ? $fn : ('music/' . $fn);
     unset($row['filename']); // 别暴露原始文件名
     json_out($row);
     break;
