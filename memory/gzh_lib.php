@@ -178,6 +178,7 @@ function gzh_img_table() {
             `mime` varchar(30) NOT NULL DEFAULT 'image/jpeg',
             `bytes` int NOT NULL DEFAULT 0,
             `data` mediumblob NOT NULL,
+            `remote` varchar(500) DEFAULT NULL,
             PRIMARY KEY (`id`),
             UNIQUE KEY `uk_aid_name` (`aid`,`name`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -236,11 +237,19 @@ function gzh_img_store($src, $aid, $index, $maxBytes = 3145728) {
 /** 查一张图（给 gzh_img.php 用） */
 function gzh_img_get($aid, $name) {
     try {
-        $st = getDB()->prepare('SELECT `mime`, `bytes`, `data` FROM `gzh_images` WHERE `aid` = ? AND `name` = ? LIMIT 1');
+        $st = getDB()->prepare('SELECT `mime`, `bytes`, `data`, `remote` FROM `gzh_images` WHERE `aid` = ? AND `name` = ? LIMIT 1');
         $st->execute([$aid, $name]);
         $row = $st->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
-    } catch (Exception $e) { return null; }
+    } catch (Exception $e) {
+        // 老库还没加 remote 列时退回旧查询
+        try {
+            $st = getDB()->prepare('SELECT `mime`, `bytes`, `data` FROM `gzh_images` WHERE `aid` = ? AND `name` = ? LIMIT 1');
+            $st->execute([$aid, $name]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            return $row ?: null;
+        } catch (Exception $e2) { return null; }
+    }
 }
 
 /** 把以前抓在磁盘 uploads/gzh 里的老图片搬进数据库，并把文章里图片地址改过来 */
