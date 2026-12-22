@@ -24,7 +24,7 @@ $gradDate  = setting('graduation_date', '2027-04-01 09:00:00');
 <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
 <meta name="application-name" content="纪念册">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="assets/css/app.css?v=2.12">
+<link rel="stylesheet" href="assets/css/app.css?v=2.13">
 </head>
 <body>
 
@@ -134,12 +134,12 @@ window.MEMORY_BOOT = {
   graduation_date: <?= json_encode($gradDate, JSON_UNESCAPED_UNICODE) ?>
 };
 </script>
-<script src="assets/js/core.js?v=2.12"></script>
-<script src="assets/js/views.js?v=2.12"></script>
-<script src="assets/js/social.js?v=2.12"></script>
-<script src="assets/js/player.js?v=2.12"></script>
-<script src="assets/js/pwa.js?v=2.12"></script>
-<script src="assets/js/boot.js?v=2.12"></script>
+<script src="assets/js/core.js?v=2.13"></script>
+<script src="assets/js/views.js?v=2.13"></script>
+<script src="assets/js/social.js?v=2.13"></script>
+<script src="assets/js/player.js?v=2.13"></script>
+<script src="assets/js/pwa.js?v=2.13"></script>
+<script src="assets/js/boot.js?v=2.13"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
