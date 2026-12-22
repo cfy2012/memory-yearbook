@@ -91,6 +91,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        if ($act === 'migrate_gzh') {
+            if (!gh_ready()) $errs[] = '还没配置 GitHub Token';
+            else {
+                try {
+                    $pdo = getDB();
+                    try { $pdo->exec("ALTER TABLE `gzh_images` ADD COLUMN `remote` VARCHAR(500) DEFAULT NULL"); } catch (Exception $e) {}
+                    $rows = $pdo->query("SELECT id, aid, name, data FROM gzh_images WHERE LENGTH(data) > 0 ORDER BY LENGTH(data) DESC LIMIT 5")->fetchAll();
+                    $okN = 0; $failN = 0; $lastErr = '';
+                    foreach ($rows as $row) {
+                        $data = $row['data'];
+                        if ($data === '' || $data === false) continue;
+                        list($gok, $gurl, $gerr) = gh_upload_gzh_image((string)$row['aid'], (string)$row['name'], $data);
+                        if (!$gok) { $failN++; $lastErr = $gerr; continue; }
+                        $pdo->prepare('UPDATE gzh_images SET remote=?, data=\'\' WHERE id=?')->execute([$gurl, (int)$row['id']]);
+                        $okN++;
+                    }
+                    $left = (int)$pdo->query("SELECT COUNT(*) FROM gzh_images WHERE LENGTH(data) > 0")->fetchColumn();
+                    $msg = '公众号图片已迁移 ' . $okN . ' 张到 GitHub' . ($failN ? '，失败 ' . $failN . ' 张（' . $lastErr . '）' : '') . '，还剩 ' . $left . ' 张在数据库' . ($left > 0 ? '，再点一次继续' : '。');
+                    if ($left === 0 && $okN > 0) {
+                        try { $pdo->query('OPTIMIZE TABLE gzh_images')->fetchAll(); $msg .= ' 已执行 OPTIMIZE 回收空间，数据库占用会明显下降。'; }
+                        catch (Exception $e) { $msg .= ' 记得在 phpMyAdmin 手动执行 OPTIMIZE TABLE gzh_images; 回收空间。'; }
+                    }
+                } catch (Exception $e) { $errs[] = '迁移失败：' . $e->getMessage(); }
+            }
+        }
+
         if ($act === 'test_gh') {
             list($tok, $tmsg) = gh_test();
             if ($tok) $msg = $tmsg; else $errs[] = $tmsg;
@@ -144,6 +170,8 @@ $hasGhPat = $gh['pat'] !== '';
 $ghMasked = $hasGhPat ? (strlen($gh['pat']) > 8 ? '••••••••' . substr($gh['pat'], -4) : '已保存') : '';
 $localUploadCount = 0;
 try { $localUploadCount = (int)getDB()->query("SELECT COUNT(*) FROM photos WHERE url LIKE 'uploads/%'")->fetchColumn(); } catch (Exception $e) {}
+$gzhLocalCount = 0;
+try { $gzhLocalCount = (int)getDB()->query("SELECT COUNT(*) FROM gzh_images WHERE LENGTH(data) > 0")->fetchColumn(); } catch (Exception $e) {}
 $encCount = 0;
 $plainCount = 0;
 try {
@@ -208,7 +236,7 @@ try {
     <h2>② GitHub 自动上传（同学在前台上传照片直接加密进仓库）</h2>
     <div class="mini">
       配置后，前台「上传照片」会由服务器把图片<b>加密</b>并提交到 GitHub 照片仓库，数据库只存一行 <code style="display:inline;padding:2px 6px">enc.php?u=…</code> 外链（约一百字节，不放图片本身），<b>图片完全不占主机空间和数据库空间</b>。没配 Token 时上传会直接报错，不会偷偷存本机。<br>
-      Token 建议用 GitHub Fine-grained PAT：勾选照片仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'], ENT_QUOTES, 'UTF-8') ?></b> 和音乐仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['music_repo'], ENT_QUOTES, 'UTF-8') ?></b>，权限给 <b>Contents: Read and write</b> 即可（经典 Token 带 repo 权限也行）。Token 只存在服务器数据库 settings 表里，不会下发到浏览器。<br>
+      Token 建议用 GitHub Fine-grained PAT：勾选照片仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'], ENT_QUOTES, 'UTF-8') ?></b>、音乐仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['music_repo'], ENT_QUOTES, 'UTF-8') ?></b> 和公众号图片仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['gzh_repo'], ENT_QUOTES, 'UTF-8') ?></b>，权限给 <b>Contents: Read and write</b> 即可（经典 Token 带 repo 权限也行）。Token 只存在服务器数据库 settings 表里，不会下发到浏览器。<br>
       配好后：前台传照片 → 加密进照片仓库；后台传背景音乐 → 明文进音乐仓库（走 jsDelivr 直链播放）。两边都不占主机 100MB 空间。
     </div>
     <div class="mini" style="margin:8px 0">当前状态：<?php if ($hasGhPat): ?><b style="color:#34d399">已配置 Token <?= htmlspecialchars($ghMasked, ENT_QUOTES, 'UTF-8') ?></b>（<?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'] . ' @ ' . $gh['branch'], ENT_QUOTES, 'UTF-8') ?>）· <?= preg_match('/^[0-9a-f]{64}$/', $key) ? '密钥已生成' : '<span style="color:#f87171">还没生成加密密钥，上传会报错</span>' ?><?php else: ?><span style="color:#fbbf24">未配置（上传会报错，不再存本机）</span><?php endif; ?></div>
@@ -234,6 +262,14 @@ try {
       <input type="hidden" name="act" value="migrate_local">
       <button type="submit" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)">把本机 photos 里的 <?= (int)$localUploadCount ?> 张旧照片迁移到 GitHub（每批 5 张）</button>
     </form>
+    <?php endif; ?>
+    <?php if ($gzhLocalCount > 0): ?>
+    <form method="post" style="margin-top:10px">
+      <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+      <input type="hidden" name="act" value="migrate_gzh">
+      <button type="submit" style="background:linear-gradient(135deg,#f59e0b,#ef4444)">把公众号文章图片 <?= (int)$gzhLocalCount ?> 张迁到 GitHub，释放数据库空间（每批 5 张）</button>
+    </form>
+    <div class="mini" style="margin-top:6px">公众号图片是数据库占用的大头（约 60MB）。这里从大到小每批迁 5 张到 <code style="display:inline;padding:2px 6px">memory-yearbook-gzh-images</code>，迁完自动 OPTIMIZE 回收空间；文章链接不变，<code style="display:inline;padding:2px 6px">gzh_img.php</code> 会自动改从 GitHub 取图。</div>
     <?php endif; ?>
   </div>
 
