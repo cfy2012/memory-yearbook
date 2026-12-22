@@ -61,8 +61,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($act === 'clear_gh') {
             try {
                 gh_save_setting('gh_pat', '');
-                $msg = '已关闭 GitHub 自动上传（新照片会回到本机 uploads/）。';
+                $msg = '已关闭 GitHub 自动上传（之后上传照片/音乐会报错，不会存本机）。';
             } catch (Exception $e) { $errs[] = '操作失败：' . $e->getMessage(); }
+        }
+
+        if ($act === 'migrate_local') {
+            if (!gh_ready()) $errs[] = '还没配置 GitHub Token';
+            elseif (!preg_match('/^[0-9a-f]{64}$/', setting('enc_key', ''))) $errs[] = '还没生成相册加密密钥';
+            else {
+                try {
+                    $pdo = getDB();
+                    $rows = $pdo->query("SELECT id, url FROM photos WHERE url LIKE 'uploads/%' ORDER BY id ASC LIMIT 5")->fetchAll();
+                    $okN = 0; $failN = 0; $lastErr = '';
+                    foreach ($rows as $row) {
+                        $rel = str_replace('\\', '/', (string)$row['url']);
+                        $file = __DIR__ . '/' . ltrim($rel, '/');
+                        if (strpos($rel, '..') !== false || !is_file($file)) { $failN++; $lastErr = '找不到文件 ' . $rel; continue; }
+                        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+                        $plain = @file_get_contents($file);
+                        if ($plain === false) { $failN++; continue; }
+                        list($gok, $gurl, $gerr) = gh_upload_photo($plain, $ext, setting('enc_key', ''));
+                        if (!$gok) { $failN++; $lastErr = $gerr; continue; }
+                        $pdo->prepare('UPDATE photos SET url=? WHERE id=?')->execute([$gurl, (int)$row['id']]);
+                        $okN++;
+                    }
+                    $left = (int)$pdo->query("SELECT COUNT(*) FROM photos WHERE url LIKE 'uploads/%'")->fetchColumn();
+                    $msg = '已迁移 ' . $okN . ' 张到 GitHub' . ($failN ? '，失败 ' . $failN . ' 张（' . $lastErr . '）' : '') . '，还剩 ' . $left . ' 张本机照片' . ($left > 0 ? '，再点一次继续' : '。');
+                } catch (Exception $e) { $errs[] = '迁移失败：' . $e->getMessage(); }
+            }
         }
 
         if ($act === 'test_gh') {
@@ -116,6 +142,8 @@ $key = setting('enc_key', '');
 $gh = gh_config();
 $hasGhPat = $gh['pat'] !== '';
 $ghMasked = $hasGhPat ? (strlen($gh['pat']) > 8 ? '••••••••' . substr($gh['pat'], -4) : '已保存') : '';
+$localUploadCount = 0;
+try { $localUploadCount = (int)getDB()->query("SELECT COUNT(*) FROM photos WHERE url LIKE 'uploads/%'")->fetchColumn(); } catch (Exception $e) {}
 $encCount = 0;
 $plainCount = 0;
 try {
@@ -179,11 +207,11 @@ try {
   <div class="card">
     <h2>② GitHub 自动上传（同学在前台上传照片直接加密进仓库）</h2>
     <div class="mini">
-      配置后，前台「上传照片」会由服务器自动压缩后的图片<b>加密</b>并提交到 GitHub 照片仓库，数据库只存 <code style="display:inline;padding:2px 6px">enc.php?u=…</code> 外链，<b>不再占用主机 100MB 空间</b>。没配 Token 或上传失败时自动退回本机 <code style="display:inline;padding:2px 6px">uploads/</code>，不会丢图。<br>
+      配置后，前台「上传照片」会由服务器把图片<b>加密</b>并提交到 GitHub 照片仓库，数据库只存一行 <code style="display:inline;padding:2px 6px">enc.php?u=…</code> 外链（约一百字节，不放图片本身），<b>图片完全不占主机空间和数据库空间</b>。没配 Token 时上传会直接报错，不会偷偷存本机。<br>
       Token 建议用 GitHub Fine-grained PAT：勾选照片仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'], ENT_QUOTES, 'UTF-8') ?></b> 和音乐仓库 <b><?= htmlspecialchars($gh['owner'] . '/' . $gh['music_repo'], ENT_QUOTES, 'UTF-8') ?></b>，权限给 <b>Contents: Read and write</b> 即可（经典 Token 带 repo 权限也行）。Token 只存在服务器数据库 settings 表里，不会下发到浏览器。<br>
       配好后：前台传照片 → 加密进照片仓库；后台传背景音乐 → 明文进音乐仓库（走 jsDelivr 直链播放）。两边都不占主机 100MB 空间。
     </div>
-    <div class="mini" style="margin:8px 0">当前状态：<?php if ($hasGhPat): ?><b style="color:#34d399">已配置 Token <?= htmlspecialchars($ghMasked, ENT_QUOTES, 'UTF-8') ?></b>（<?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'] . ' @ ' . $gh['branch'], ENT_QUOTES, 'UTF-8') ?>）· <?= preg_match('/^[0-9a-f]{64}$/', $key) ? '密钥已生成' : '<span style="color:#f87171">还没生成加密密钥，上传会自动退回本机</span>' ?><?php else: ?><span style="color:#fbbf24">未配置（上传仍存本机 uploads/）</span><?php endif; ?></div>
+    <div class="mini" style="margin:8px 0">当前状态：<?php if ($hasGhPat): ?><b style="color:#34d399">已配置 Token <?= htmlspecialchars($ghMasked, ENT_QUOTES, 'UTF-8') ?></b>（<?= htmlspecialchars($gh['owner'] . '/' . $gh['repo'] . ' @ ' . $gh['branch'], ENT_QUOTES, 'UTF-8') ?>）· <?= preg_match('/^[0-9a-f]{64}$/', $key) ? '密钥已生成' : '<span style="color:#f87171">还没生成加密密钥，上传会报错</span>' ?><?php else: ?><span style="color:#fbbf24">未配置（上传会报错，不再存本机）</span><?php endif; ?></div>
     <form method="post" autocomplete="off">
       <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="act" value="save_gh">
@@ -200,6 +228,13 @@ try {
       <button class="gray" type="submit" name="act" value="clear_gh" onclick="return confirm('确定关闭 GitHub 自动上传？')">关闭自动上传</button>
       <?php endif; ?>
     </form>
+    <?php if ($localUploadCount > 0): ?>
+    <form method="post" style="margin-top:10px">
+      <input type="hidden" name="csrf" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+      <input type="hidden" name="act" value="migrate_local">
+      <button type="submit" style="background:linear-gradient(135deg,#0ea5e9,#6366f1)">把本机 photos 里的 <?= (int)$localUploadCount ?> 张旧照片迁移到 GitHub（每批 5 张）</button>
+    </form>
+    <?php endif; ?>
   </div>
 
   <div class="card">
