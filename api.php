@@ -1123,6 +1123,45 @@ switch ($action) {
     $checks[] = ['数据总行数', (string)$total, $total > 5000 ? 'warn' : 'ok'];
     $checks[] = ['回收站占用', (int)$pdo->query('SELECT COUNT(*) FROM `recycle`')->fetchColumn() . ' 条', 'ok'];
 
+    // 空间占用（主机面板配额：Web 100MB / 数据库 100MB）
+    $fmt = function ($bytes) {
+        if ($bytes >= 1048576) return round($bytes / 1048576, 2) . ' MB';
+        if ($bytes >= 1024) return round($bytes / 1024, 1) . ' KB';
+        return (int)$bytes . ' B';
+    };
+    $dbBytes = 0;
+    try {
+        $dbBytes = (int)$pdo->query('SELECT COALESCE(SUM(data_length + index_length),0) FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchColumn();
+    } catch (Exception $e) {}
+    $dbPct = $dbBytes / 104857600 * 100;
+    $checks[] = ['数据库占用（上限 100MB）', $fmt($dbBytes) . '（' . round($dbPct, 1) . '%）', $dbPct >= 90 ? 'bad' : ($dbPct >= 75 ? 'warn' : 'ok')];
+
+    $dirSize = function ($dir) use (&$dirSize) {
+        $sum = 0;
+        if (!is_dir($dir)) return 0;
+        $it = @scandir($dir);
+        if (!$it) return 0;
+        foreach ($it as $f) {
+            if ($f === '.' || $f === '..') continue;
+            $p = $dir . '/' . $f;
+            if (is_dir($p)) $sum += $dirSize($p); else $sum += (int)@filesize($p);
+        }
+        return $sum;
+    };
+    $upBytes = $dirSize(__DIR__ . '/uploads');
+    $muBytes = $dirSize(__DIR__ . '/music');
+    $checks[] = ['上传照片目录 uploads/', $fmt($upBytes), $upBytes > 80 * 1048576 ? 'warn' : 'ok'];
+    $checks[] = ['背景音乐目录 music/', $fmt($muBytes), $muBytes > 80 * 1048576 ? 'warn' : 'ok'];
+    $webBytes = $upBytes + $muBytes + $dirSize(__DIR__ . '/assets') + $dirSize(__DIR__ . '/preview');
+    $webPct = $webBytes / 104857600 * 100;
+    $checks[] = ['网站文件合计（上传+音乐+资源）', $fmt($webBytes) . '（' . round($webPct, 1) . '%）', $webPct >= 85 ? 'bad' : ($webPct >= 70 ? 'warn' : 'ok')];
+
+    // GitHub 自动上传状态（不暴露 Token 内容）
+    if (function_exists('gh_config')) {
+        $gc = gh_config();
+        $checks[] = ['GitHub 自动上传', $gc['pat'] !== '' ? '已配置（照片→' . $gc['repo'] . '，音乐→' . $gc['music_repo'] . '）' : '未配置（照片/音乐仍存本机）', $gc['pat'] !== '' ? 'ok' : 'warn'];
+    }
+
     json_out(['ok' => true, 'checks' => $checks, 'time' => date('Y-m-d H:i:s')]);
     break;
 
