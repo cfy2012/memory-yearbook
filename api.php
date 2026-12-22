@@ -1443,29 +1443,14 @@ switch ($action) {
     $ext = $mimeMap[$info[2]] ?? '';
     if ($ext === '') json_out(['ok' => false, 'error' => '只支持 jpg / png / gif / webp']);
 
-    // 优先：加密后自动传到 GitHub 照片仓库（不占主机空间）；未配置密钥/Token 或失败时退回本机 uploads/
-    $stored = 'local';
+    // 只传 GitHub：未配置或上传失败直接报错，不再存本机 uploads/
+    if (!gh_ready()) json_out(['ok' => false, 'error' => '管理员还没配置 GitHub 自动上传，请先去 photo_enc.php 填 Token']);
+    $plain = @file_get_contents($f['tmp_name']);
+    if ($plain === false || $plain === '') json_out(['ok' => false, 'error' => '读不到上传文件']);
+    list($gok, $url, $gerr) = gh_upload_photo($plain, $ext, setting('enc_key', ''));
+    if (!$gok) json_out(['ok' => false, 'error' => 'GitHub 上传失败：' . $gerr]);
+    $stored = 'github';
     $ghError = '';
-    $url = '';
-    if (gh_ready()) {
-        $plain = @file_get_contents($f['tmp_name']);
-        $keyhex = setting('enc_key', '');
-        if ($plain === false || $plain === '') {
-            $ghError = '读不到上传文件';
-        } else {
-            list($gok, $gurl, $gerr) = gh_upload_photo($plain, $ext, $keyhex);
-            if ($gok) { $url = $gurl; $stored = 'github'; }
-            else { $ghError = $gerr; }
-        }
-    }
-    if ($url === '') {
-        $dir = __DIR__ . '/uploads';
-        if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        if (!is_writable($dir)) json_out(['ok' => false, 'error' => 'uploads 目录不可写，请把权限设为 755']);
-        $name = 'p' . date('Ymd_His') . '_' . substr(md5(uniqid('', true)), 0, 8) . '.' . $ext;
-        if (!move_uploaded_file($f['tmp_name'], $dir . '/' . $name)) json_out(['ok' => false, 'error' => '保存失败']);
-        $url = 'uploads/' . $name;
-    }
 
     $title = clean($POST['title'] ?? '班级照片');
     if ($title === '') $title = '班级照片';
@@ -1738,28 +1723,15 @@ switch ($action) {
     if (!in_array($ext, ['mp3', 'ogg', 'wav', 'm4a'])) json_out(['ok' => false, 'error' => '只支持 mp3/ogg/wav/m4a']);
     if ($f['size'] > 20 * 1024 * 1024) json_out(['ok' => false, 'error' => '文件不能超过 20MB']);
 
-    // 优先：传到 GitHub 音乐仓库（memory-yearbook-music）走 jsDelivr，不占主机空间；失败退回本机 music/
-    $stored = 'local';
+    // 只传 GitHub 音乐仓库：未配置或失败直接报错，不再存本机 music/
+    if (!gh_ready()) json_out(['ok' => false, 'error' => '管理员还没配置 GitHub 自动上传，请先去 photo_enc.php 填 Token']);
+    $bytes = @file_get_contents($f['tmp_name']);
+    if ($bytes === false || $bytes === '') json_out(['ok' => false, 'error' => '读不到上传文件']);
+    $safeName = preg_replace('/[^a-zA-Z0-9_\-]/', '', pathinfo($f['name'], PATHINFO_FILENAME));
+    list($gok, $filename, $gerr) = gh_upload_music($bytes, $ext, $safeName);
+    if (!$gok) json_out(['ok' => false, 'error' => 'GitHub 上传失败：' . $gerr]);
+    $stored = 'github';
     $ghError = '';
-    $filename = '';
-    $safeName = preg_replace('/[^a-zA-Z0-9_\-\u4e00-\u9fa5]/u', '', pathinfo($f['name'], PATHINFO_FILENAME));
-    if (gh_ready()) {
-        $bytes = @file_get_contents($f['tmp_name']);
-        if ($bytes === false || $bytes === '') {
-            $ghError = '读不到上传文件';
-        } else {
-            list($gok, $gurl, $gerr) = gh_upload_music($bytes, $ext, $safeName);
-            if ($gok) { $filename = $gurl; $stored = 'github'; }
-            else { $ghError = $gerr; }
-        }
-    }
-    if ($filename === '') {
-        $musicDir = __DIR__ . '/music';
-        if (!is_dir($musicDir)) @mkdir($musicDir, 0755, true);
-        $filename = ($safeName ?: 'bgm_' . time()) . '_' . substr(md5(uniqid('', true)), 0, 6) . '.' . $ext;
-        $target = $musicDir . '/' . $filename;
-        if (!move_uploaded_file($f['tmp_name'], $target)) json_out(['ok' => false, 'error' => '保存失败']);
-    }
 
     $title = clean($POST['title'] ?? pathinfo($f['name'], PATHINFO_FILENAME));
     $start = (int)($POST['start_hour'] ?? 6);
