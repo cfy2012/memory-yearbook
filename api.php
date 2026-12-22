@@ -1159,7 +1159,7 @@ switch ($action) {
     // GitHub 自动上传状态（不暴露 Token 内容）
     if (function_exists('gh_config')) {
         $gc = gh_config();
-        $checks[] = ['GitHub 自动上传', $gc['pat'] !== '' ? '已配置（照片→' . $gc['repo'] . '，音乐→' . $gc['music_repo'] . '）' : '未配置（照片/音乐仍存本机）', $gc['pat'] !== '' ? 'ok' : 'warn'];
+        $checks[] = ['GitHub 自动上传', $gc['pat'] !== '' ? '已配置（照片→' . $gc['repo'] . '，音乐→' . $gc['music_repo'] . '，公众号图→' . $gc['gzh_repo'] . '）' : '未配置（照片/音乐无法上传）', $gc['pat'] !== '' ? 'ok' : 'warn'];
     }
 
     json_out(['ok' => true, 'checks' => $checks, 'time' => date('Y-m-d H:i:s')]);
